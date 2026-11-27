@@ -1,0 +1,130 @@
+"""Basic unit tests for the SW-16 phishing & scam detection engine."""
+
+import unittest
+
+from backend.detector import analyze_message, analyze_url
+
+EXPECTED_KEYS = {
+    "risk_score",
+    "risk_level",
+    "detected_reasons",
+    "safety_tips",
+    "analyzed_type",
+}
+
+
+class TestAnalyzeUrl(unittest.TestCase):
+    """Test cases for analyze_url()."""
+
+    def test_legitimate_https_url(self):
+        result = analyze_url("https://www.python.org/downloads/")
+        self.assertEqual(set(result.keys()), EXPECTED_KEYS)
+        self.assertEqual(result["analyzed_type"], "url")
+        self.assertEqual(result["risk_level"], "Safe")
+        self.assertLess(result["risk_score"], 30)
+        self.assertEqual(result["detected_reasons"], [])
+        # Must not falsely guarantee safety when no rules matched.
+        self.assertTrue(any("not guarantee" in tip.lower() for tip in result["safety_tips"]))
+
+    def test_http_instead_of_https(self):
+        result = analyze_url("http://example.com/about")
+        self.assertTrue(any("http instead of https" in r.lower() for r in result["detected_reasons"]))
+        self.assertGreater(result["risk_score"], 0)
+
+    def test_ip_address_hostname(self):
+        result = analyze_url("http://192.168.1.50/login/verify")
+        self.assertEqual(result["risk_level"], "Dangerous")
+        self.assertGreaterEqual(result["risk_score"], 60)
+        self.assertTrue(any("ip address" in r.lower() for r in result["detected_reasons"]))
+
+    def test_url_shortener(self):
+        result = analyze_url("https://bit.ly/3xYzAbC")
+        self.assertEqual(result["risk_level"], "Suspicious")
+        self.assertGreaterEqual(result["risk_score"], 30)
+        self.assertTrue(any("shortener" in r.lower() for r in result["detected_reasons"]))
+
+    def test_suspicious_words_and_subdomains_and_length(self):
+        long_phish = (
+            "http://paypal.secure.login.verify-account.evil-domain.com/"
+            "update/reward/confirm?session=1234567890abcdef1234567890abcdef"
+        )
+        result = analyze_url(long_phish)
+        self.assertEqual(result["risk_level"], "Dangerous")
+        self.assertGreaterEqual(result["risk_score"], 60)
+        reasons_joined = " ".join(result["detected_reasons"]).lower()
+        self.assertIn("subdomain", reasons_joined)
+        self.assertIn("suspicious keyword", reasons_joined)
+        self.assertIn("long", reasons_joined)
+
+    def test_at_symbol_and_punycode(self):
+        result = analyze_url("https://google.com@xn--pple-43d.com/login")
+        self.assertEqual(result["risk_level"], "Dangerous")
+        self.assertGreaterEqual(result["risk_score"], 60)
+        reasons_joined = " ".join(result["detected_reasons"]).lower()
+        self.assertIn("'@'", reasons_joined)
+        self.assertIn("punycode", reasons_joined)
+
+    def test_untrusted_malformed_or_empty_input(self):
+        empty_res = analyze_url("   ")
+        self.assertEqual(empty_res["risk_score"], 0)
+        self.assertEqual(empty_res["analyzed_type"], "url")
+
+        bad_port = analyze_url("http://example.com:99999/login")
+        self.assertGreaterEqual(bad_port["risk_score"], 30)
+
+
+class TestAnalyzeMessage(unittest.TestCase):
+    """Test cases for analyze_message()."""
+
+    def test_legitimate_message(self):
+        result = analyze_message("Hey! Let's meet at 5 PM near the college library.")
+        self.assertEqual(set(result.keys()), EXPECTED_KEYS)
+        self.assertEqual(result["analyzed_type"], "message")
+        self.assertEqual(result["risk_level"], "Safe")
+        self.assertLess(result["risk_score"], 30)
+        self.assertEqual(result["detected_reasons"], [])
+
+    def test_kyc_scam_with_urgency_and_shortener(self):
+        msg = (
+            "URGENT: Your bank KYC has expired! Your account will be blocked within 24 hours. "
+            "Update now at https://bit.ly/update-kyc-fast"
+        )
+        result = analyze_message(msg)
+        self.assertEqual(result["risk_level"], "Dangerous")
+        self.assertGreaterEqual(result["risk_score"], 60)
+        reasons_joined = " ".join(result["detected_reasons"]).lower()
+        self.assertIn("kyc", reasons_joined)
+        self.assertIn("urgency", reasons_joined)
+        self.assertIn("shortened link", reasons_joined)
+
+    def test_lottery_and_fee_scam(self):
+        msg = "Congratulations! You won a lottery prize of $50,000! Pay processing fee immediately to claim your prize."
+        result = analyze_message(msg)
+        self.assertGreaterEqual(result["risk_score"], 50)
+        self.assertIn(result["risk_level"], ("Suspicious", "Dangerous"))
+
+    def test_fake_job_offer(self):
+        msg = "Part-time job! Work from home and earn Rs 5000 daily with no interview. Pay registration fee now."
+        result = analyze_message(msg)
+        self.assertGreaterEqual(result["risk_score"], 30)
+        self.assertTrue(any("job" in r.lower() for r in result["detected_reasons"]))
+
+    def test_parcel_delivery_scam(self):
+        msg = "Your parcel is held due to incomplete address. Pay customs fee urgently at bit.ly/parcel-fix"
+        result = analyze_message(msg)
+        self.assertEqual(result["risk_level"], "Dangerous")
+        self.assertGreaterEqual(result["risk_score"], 60)
+
+    def test_otp_password_request_vs_legitimate_warning(self):
+        scam_msg = "Please share your OTP and password urgently to verify your account."
+        scam_res = analyze_message(scam_msg)
+        self.assertGreaterEqual(scam_res["risk_score"], 30)
+        self.assertTrue(any("otp" in r.lower() for r in scam_res["detected_reasons"]))
+
+        legit_msg = "Your login code is 482910. Never share your OTP with anyone."
+        legit_res = analyze_message(legit_msg)
+        self.assertEqual(legit_res["risk_level"], "Safe")
+
+
+if __name__ == "__main__":
+    unittest.main()
