@@ -267,6 +267,24 @@ def _route_text_analysis(raw_text: str) -> tuple[str, dict]:
     return "message", msg_res
 
 
+def _route_sms_text_analysis(raw_text: str) -> tuple[str, dict]:
+    """Route SMS endpoint input strictly between URL analysis and message analysis."""
+    url_match = _URL_PREFIX_RE.match(raw_text)
+    msg_match = _MSG_PREFIX_RE.match(raw_text)
+
+    if url_match:
+        target = url_match.group(1).strip()[:MAX_URL_LENGTH]
+        return "url", analyze_url(target, include_details=True)
+
+    if msg_match:
+        return "message", analyze_message(msg_match.group(1).strip(), include_details=True)
+
+    if " " not in raw_text and "\n" not in raw_text and _LOOKS_LIKE_URL_RE.match(raw_text):
+        return "url", analyze_url(raw_text[:MAX_URL_LENGTH], include_details=True)
+
+    return "message", analyze_message(raw_text, include_details=True)
+
+
 def handle_sms_command(raw_payload: object) -> dict:
     """Process a simulated inbound SMS check without phone numbers or network calls."""
     payload = _validate_json_dict(raw_payload)
@@ -276,7 +294,7 @@ def handle_sms_command(raw_payload: object) -> dict:
         raise KeypadInputError("Missing required field: 'text'.")
 
     cleaned_text = _validate_text(text_input, "text", max_len=MAX_MESSAGE_LENGTH)
-    mode, analysis = _route_text_analysis(cleaned_text)
+    mode, analysis = _route_sms_text_analysis(cleaned_text)
 
     sms_reply = _build_sms_reply(analysis, mode, language)
     sms_meta = measure_sms_encoding(sms_reply)

@@ -258,15 +258,48 @@ class TestAnalyzeMessage(unittest.TestCase):
             "Aaj shaam 5 baje library ke paas milte hain.",
             "आज शाम 5 बजे कॉलेज में मिलते हैं।",
             "Apna OTP aur PIN kisi ko mat bataye.",
+            "Apna OTP kisi ko mat bataiye, mat dijiye aur mat bhejiye.",
+            "Kisi ko turant apna OTP mat bataiye.",
             "Apna OTP kisi ke sath share na karein.",
             "अपना ओटीपी किसी के साथ साझा न करें।",
             "Bijli ka bill har mahine samay par bharna chahiye.",
+            "Courier delivery ke liye apna address aur PIN code bataiye.",
         ]
         for msg in benign_messages:
             res = analyze_message(msg)
             self.assertEqual(set(res.keys()), EXPECTED_KEYS)
             self.assertEqual(res["risk_level"], "Safe", msg=f"False positive on: {msg}")
             self.assertLess(res["risk_score"], 30, msg=f"Score too high on: {msg}")
+
+    def test_hinglish_polite_otp_and_bank_suspension_sms_is_dangerous(self):
+        msg = "Aapka bank account aaj band ho jayega. Apna OTP turant bataiye."
+        res = analyze_message(msg, include_details=True)
+        self.assertEqual(res["analyzed_type"], "message")
+        self.assertEqual(res["risk_level"], "Dangerous")
+        self.assertGreaterEqual(res["risk_score"], 60)
+        indicators = {d["indicator"] for d in res["indicator_details"]}
+        self.assertIn("Fake KYC or bank account scam", indicators)
+        self.assertIn("OTP or password request", indicators)
+        self.assertIn("Urgent payment or action pressure", indicators)
+
+        for polite_otp in (
+            "Sir apna OTP dijiye.",
+            "Apna UPI PIN bhejiye jaldi.",
+            "Verification ke liye PIN daaliye.",
+            "Apna OTP bataiye ga please.",
+        ):
+            p_res = analyze_message(polite_otp, include_details=True)
+            p_indicators = {d["indicator"] for d in p_res["indicator_details"]}
+            self.assertIn(
+                "OTP or password request",
+                p_indicators,
+                msg=f"Missed polite Hinglish OTP/PIN indicator on: {polite_otp}",
+            )
+            self.assertGreaterEqual(
+                p_res["risk_score"],
+                30,
+                msg=f"Missed polite Hinglish OTP/PIN message: {polite_otp}",
+            )
 
     def test_url_indicator_details_when_requested(self):
         url = "http://192.168.1.50/verify?token=SECRET_VAL_123"

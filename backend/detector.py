@@ -162,6 +162,16 @@ BARE_SHORTENER_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# Shared Hinglish request/action verbs (casual and polite '-iye' forms) for SMS rules.
+_HINGLISH_MSG_VERBS = (
+    r"bata(?:o|ye(?:n|in)?|iye(?:\s*ga)?|yega|yiye(?:\s*ga)?)?"
+    r"|bhej(?:o|e|en|iye(?:\s*ga)?)?"
+    r"|dijiye(?:\s*ga)?|de\s*d(?:o|e|ijiye(?:\s*ga)?)"
+    r"|da?al(?:o|e|en|iye(?:\s*ga)?)?"
+    r"|likh(?:o|e|iye(?:\s*ga)?)?"
+    r"|share\s*kar(?:o|e|ein|iye(?:\s*ga)?)?"
+)
+
 # Pre-compiled message scam patterns grouped by scam category (English, Hinglish & Hindi).
 MESSAGE_RULES = (
     {
@@ -277,6 +287,17 @@ MESSAGE_RULES = (
         "name": "Urgent payment or action pressure",
         "score": 30,
         "reason": "Message uses urgency, threats, or pressure to force an immediate payment or action.",
+        "exclude_patterns": (
+            re.compile(
+                r"\b(?:never|do\s+not|don't)\s+(?:pay|transfer|share|click|send)\b",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                rf"\b(?:mat|na|nahi)\s+(?:pay|transfer|bhugtan|share|click|verify|{_HINGLISH_MSG_VERBS})\b",
+                re.IGNORECASE,
+            ),
+            re.compile(r"(?:साझा\s*न|शेयर\s*न|मत\s*बता|न\s*बता|मत\s*भेज)"),
+        ),
         "patterns": (
             re.compile(
                 r"\b(?:urgent|urgently|immediately|act\s+now|within\s+\d+\s+hours?|last\s+warning|final\s+notice)\b",
@@ -287,7 +308,7 @@ MESSAGE_RULES = (
                 re.IGNORECASE,
             ),
             re.compile(
-                r"\b(?:turant|abhi|jaldi|aaj\s+hi|fauran)\b.{0,40}\b(?:pay|bhugtan|paise\s*bhej|transfer|update|jama|link)\b",
+                rf"\b(?:turant|abhi|jaldi|aaj\s+hi|fauran)\b.{{0,40}}\b(?:pay|bhugtan|paise\s*bhej|transfer|update|jama|link|verify|click|share|{_HINGLISH_MSG_VERBS})\b",
                 re.IGNORECASE,
             ),
             re.compile(
@@ -305,9 +326,15 @@ MESSAGE_RULES = (
         "reason": "Message asks to share, send, or enter an OTP, password, PIN, or CVV.",
         "exclude_patterns": (
             re.compile(r"\b(?:never|do\s+not|don't)\s+share\b", re.IGNORECASE),
-            re.compile(r"\b(?:mat|na|nahi)\s+(?:batay[eo]n?|batao|bhej[eo]n?|share|daal[eo]n?)\b", re.IGNORECASE),
-            re.compile(r"\b(?:share|sajha|bhej[eo]?|batay[eo]?)\s+(?:mat|na|nahi)\b", re.IGNORECASE),
-            re.compile(r"(?:साझा\s*न|शेयर\s*न|मत\s*बता|न\s*बता|किसी\s*को\s*न|किसी\s*के\s*साथ\s*न)"),
+            re.compile(
+                rf"\b(?:mat|na|nahi)\s+(?:{_HINGLISH_MSG_VERBS}|share)\b",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                rf"\b(?:share|sajha|{_HINGLISH_MSG_VERBS})\s+(?:mat|na|nahi)\b",
+                re.IGNORECASE,
+            ),
+            re.compile(r"(?:साझा\s*न|शेयर\s*न|न\s*बता|किसी\s*को\s*न|(?:^|[\s,])(?:मत|न)\s*बता)"),
         ),
         "patterns": (
             re.compile(
@@ -319,15 +346,15 @@ MESSAGE_RULES = (
                 re.IGNORECASE,
             ),
             re.compile(
-                r"\b(?:otp|pin|cvv|password|passcode)\b.{0,30}\b(?:bata[oy]e?n?|bhej[eo]?|share\s*kar[eo]?|daal[eo]?|likh[eo]?|de\s*d[eo]?)\b",
+                rf"\b(?:otp|(?<!postal\s)pin(?!\s*code)|cvv|password|passcode)\b.{{0,30}}\b(?:{_HINGLISH_MSG_VERBS})\b",
                 re.IGNORECASE,
             ),
             re.compile(
-                r"\b(?:bata[oy]e?n?|bhej[eo]?|share\s*kar[eo]?|daal[eo]?)\b.{0,25}\b(?:otp|pin|cvv|password|passcode)\b",
+                rf"\b(?:{_HINGLISH_MSG_VERBS})\b.{{0,25}}\b(?:otp|(?<!postal\s)pin(?!\s*code)|cvv|password|passcode)\b",
                 re.IGNORECASE,
             ),
             # Devanagari Hindi
-            re.compile(r"(?:ओटीपी|पासवर्ड|पिन|सीवीवी).{0,35}(?:बताएं|बताओ|भेजें|भेजो|साझा\s*करें|शेयर\s*करें|डालें|लिखें|दें)"),
+            re.compile(r"(?:ओटीपी|पासवर्ड|पिन|सीवीवी).{0,35}(?:बताएं|बताओ|बताइए|भेजें|भेजो|साझा\s*करें|शेयर\s*करें|डालें|लिखें|दें)"),
             re.compile(r"(?:अपना|आपका).{0,15}(?:ओटीपी|पासवर्ड|पिन|सीवीवी).{0,25}(?:तुरंत|अभी)"),
         ),
     },

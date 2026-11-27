@@ -47,14 +47,13 @@ class TestKeypadChannels(unittest.TestCase):
         self.assertGreater(ucs2_meta["segments"], 1)
         self.assertFalse(ucs2_meta["fits_single_sms"])
 
-    def test_sms_endpoint_routes_call_url_and_message_without_network(self):
-        # Voice transcript via CALL prefix
+    def test_sms_endpoint_routes_url_and_message_without_network(self):
         with patch.object(urllib.request, "urlopen", side_effect=AssertionError("No network")), \
              patch.object(socket, "create_connection", side_effect=AssertionError("No sockets")):
-            call_res = self.client.post(
+            msg_res = self.client.post(
                 "/api/keypad/sms",
                 json={
-                    "text": "CALL Main bank se bol raha hoon. Aapka account band ho jayega. Apna OTP bataiye."
+                    "text": "URGENT: Your bank KYC expired! Share your OTP now."
                 },
             )
             url_res = self.client.post(
@@ -63,24 +62,28 @@ class TestKeypadChannels(unittest.TestCase):
                     "text": "URL http://192.168.1.50/login?token=SECRET_SMS_TOK&otp=991122"
                 },
             )
+            bare_url_res = self.client.post(
+                "/api/keypad/sms",
+                json={"text": "http://192.168.1.50/login?token=BARE_SECRET_99"},
+            )
 
-        self.assertEqual(call_res.status_code, 200)
-        call_data = call_res.get_json()
-        self.assertEqual(call_data["detected_mode"], "voice_transcript")
-        self.assertEqual(call_data["risk_level"], "Dangerous")
-        self.assertGreaterEqual(call_data["risk_score"], 60)
-        self.assertEqual(call_data["sms_meta"]["encoding"], "GSM-7")
-        self.assertEqual(call_data["sms_meta"]["segments"], 1)
-        self.assertLessEqual(call_data["sms_meta"]["unit_count"], 160)
-        self.assertIn("1930", call_data["sms_reply"])
+        self.assertEqual(msg_res.status_code, 200)
+        msg_data = msg_res.get_json()
+        self.assertEqual(msg_data["detected_mode"], "message")
+        self.assertEqual(msg_data["risk_level"], "Dangerous")
+        self.assertGreaterEqual(msg_data["risk_score"], 60)
+        self.assertEqual(msg_data["sms_meta"]["encoding"], "GSM-7")
+        self.assertEqual(msg_data["sms_meta"]["segments"], 1)
+        self.assertLessEqual(msg_data["sms_meta"]["unit_count"], 160)
+        self.assertIn("1930", msg_data["sms_reply"])
 
-        self.assertEqual(url_res.status_code, 200)
-        url_data = url_res.get_json()
-        self.assertEqual(url_data["detected_mode"], "url")
-        self.assertEqual(url_data["risk_level"], "Dangerous")
-        serialized_url = str(url_data)
-        self.assertNotIn("SECRET_SMS_TOK", serialized_url)
-        self.assertNotIn("991122", serialized_url)
+        for u_res, leaked in ((url_res, "SECRET_SMS_TOK"), (bare_url_res, "BARE_SECRET_99")):
+            self.assertEqual(u_res.status_code, 200)
+            u_data = u_res.get_json()
+            self.assertEqual(u_data["detected_mode"], "url")
+            self.assertEqual(u_data["risk_level"], "Dangerous")
+            self.assertNotIn(leaked, str(u_data))
+        self.assertNotIn("991122", str(url_res.get_json()))
 
     def test_sms_hindi_unicode_never_silently_truncates_safety_advice(self):
         res = self.client.post(
@@ -113,33 +116,39 @@ class TestKeypadChannels(unittest.TestCase):
         self.assertEqual(safe_res.status_code, 200)
         self.assertEqual(safe_res.get_json()["risk_level"], "Safe")
 
-    def test_unprefixed_and_prefixed_routing_regression(self):
-        # 1. Unprefixed Hinglish bank account suspension + OTP request -> voice_transcript / Dangerous
-        unprefixed_voice = self.client.post(
+    def test_sms_routing_never_uses_voice_transcript_and_preserves_ussd_ivr(self):
+        # 1. Hinglish text via SMS -> always 'message', never 'voice_transcript'
+        unprefixed_sms = self.client.post(
             "/api/keypad/sms",
             json={
                 "text": "Main bank se bol raha hoon. Aapka account band ho jayega. Apna OTP bataiye."
             },
         )
-        self.assertEqual(unprefixed_voice.status_code, 200)
-        uv_data = unprefixed_voice.get_json()
-        self.assertEqual(uv_data["detected_mode"], "voice_transcript")
-        self.assertEqual(uv_data["risk_level"], "Dangerous")
-        self.assertGreaterEqual(uv_data["risk_score"], 60)
+        self.assertEqual(unprefixed_sms.status_code, 200)
+        self.assertEqual(unprefixed_sms.get_json()["detected_mode"], "message")
 
-        # 2. Explicit CALL-prefixed voice scam -> voice_transcript / Dangerous
-        prefixed_voice = self.client.post(
+        # 2. CALL:-prefixed text via SMS -> treated as 'message', never 'voice_transcript'
+        call_colon_sms = self.client.post(
             "/api/keypad/sms",
             json={
-                "text": "CALL Main bank se bol raha hoon. Aapka account band ho jayega. Apna OTP bataiye."
+                "text": "CALL: Urgent KYC expired! Share your OTP now or account blocked."
             },
         )
-        self.assertEqual(prefixed_voice.status_code, 200)
-        pv_data = prefixed_voice.get_json()
-        self.assertEqual(pv_data["detected_mode"], "voice_transcript")
-        self.assertEqual(pv_data["risk_level"], "Dangerous")
+        self.assertEqual(call_colon_sms.status_code, 200)
+        cc_data = call_colon_sms.get_json()
+        self.assertEqual(cc_data["detected_mode"], "message")
+        self.assertEqual(cc_data["risk_level"], "Dangerous")
 
-        # 3. Ordinary SMS (and standard SMS scam) -> remains message analysis
+        call_space_sms = self.client.post(
+            "/api/keypad/sms",
+            json={
+                "text": "CALL This is CBI digital arrest. Install AnyDesk now."
+            },
+        )
+        self.assertEqual(call_space_sms.status_code, 200)
+        self.assertEqual(call_space_sms.get_json()["detected_mode"], "message")
+
+        # 3. Ordinary SMS (and standard SMS scam) -> message analysis
         ordinary_sms = self.client.post(
             "/api/keypad/sms",
             json={"text": "Hi, let's meet at the college library at 5 PM."},
@@ -157,7 +166,7 @@ class TestKeypadChannels(unittest.TestCase):
         self.assertEqual(sms_scam.get_json()["detected_mode"], "message")
         self.assertEqual(sms_scam.get_json()["risk_level"], "Dangerous")
 
-        # 4. Awareness text -> remains Safe, never misclassified as dangerous voice scam
+        # 4. Awareness text -> Safe & message
         awareness = self.client.post(
             "/api/keypad/sms",
             json={
@@ -169,6 +178,18 @@ class TestKeypadChannels(unittest.TestCase):
         self.assertEqual(aw_data["detected_mode"], "message")
         self.assertEqual(aw_data["risk_level"], "Safe")
         self.assertLess(aw_data["risk_score"], 30)
+
+        # 5. USSD option 4 unprefixed voice check & IVR dtmf=4 remain untouched
+        ussd_voice = self.client.post(
+            "/api/keypad/ussd",
+            json={
+                "input": "4",
+                "custom_text": "Main bank se bol raha hoon. Aapka account band ho jayega. Apna OTP bataiye.",
+            },
+        )
+        self.assertEqual(ussd_voice.status_code, 200)
+        self.assertEqual(ussd_voice.get_json()["detected_mode"], "voice_transcript")
+        self.assertEqual(ussd_voice.get_json()["risk_level"], "Dangerous")
 
     # ------------------------------------------------------------------
     # USSD Channel Tests
