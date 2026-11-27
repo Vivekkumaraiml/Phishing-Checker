@@ -1,6 +1,7 @@
 """Flask web server and API endpoints for SW-16: Phishing Link & Scam Message Checker."""
 
 import io
+import os
 
 from flask import Flask, jsonify, render_template, request, send_file
 
@@ -10,6 +11,8 @@ from backend.qr_scanner import MAX_QR_FILE_BYTES, QRScanError, scan_qr_image
 
 # Create the Flask application instance
 app = Flask(__name__)
+# Disable Flask debug mode by default (including WSGI/Gunicorn imports).
+app.config["DEBUG"] = False
 # Guard request body size just above the 5 MB QR upload limit so >5 MB returns a clean 400/413 JSON error.
 app.config["MAX_CONTENT_LENGTH"] = 6 * 1024 * 1024
 
@@ -153,5 +156,6 @@ def check_qr():
 
 
 if __name__ == "__main__":
-    # Start the local development server with debug mode enabled
-    app.run(debug=True)
+    # Debug mode is disabled by default; allow opt-in for local dev only via FLASK_DEBUG=1.
+    debug_enabled = os.environ.get("FLASK_DEBUG", "").strip().lower() in ("1", "true", "yes")
+    app.run(debug=debug_enabled)

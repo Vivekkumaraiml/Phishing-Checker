@@ -1,0 +1,30 @@
+# Python virtual environments
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# IDE settings
+.vscode/
+.idea/
+
+# Logs and coverage
+*.log
+.coverage
+htmlcov/
+
+# Private keys and certificates
+*.pem
+*.key
+
+# OS files
+.DS_Store
+Thumbs.db
