@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 # Input bounds so untrusted user input cannot trigger excessive work.
 MAX_URL_LENGTH = 2048
@@ -82,6 +82,73 @@ IMPERSONATED_BRAND_KEYWORDS = (
 
 # Dangerous or non-web URL schemes that should never be trusted as normal links.
 DANGEROUS_SCHEMES = frozenset({"javascript", "data", "vbscript", "file"})
+
+# Common multi-part public suffixes handled statically without network lookups.
+MULTI_PART_TLDS = frozenset(
+    {
+        "co.uk",
+        "org.uk",
+        "ac.uk",
+        "gov.uk",
+        "me.uk",
+        "gov.in",
+        "nic.in",
+        "ac.in",
+        "co.in",
+        "net.in",
+        "org.in",
+        "edu.in",
+        "res.in",
+        "com.au",
+        "org.au",
+        "net.au",
+        "edu.au",
+        "gov.au",
+        "co.jp",
+        "or.jp",
+        "ne.jp",
+        "co.nz",
+        "com.br",
+        "com.sg",
+        "com.mx",
+    }
+)
+
+# Query parameter names that frequently appear in phishing/redirect/credential URLs.
+SUSPICIOUS_PARAM_NAMES = frozenset(
+    {
+        "login",
+        "verify",
+        "update",
+        "token",
+        "session",
+        "sess",
+        "auth",
+        "password",
+        "passwd",
+        "pwd",
+        "otp",
+        "pin",
+        "cvv",
+        "secret",
+        "key",
+        "apikey",
+        "api_key",
+        "redirect",
+        "next",
+        "url",
+        "target",
+        "dest",
+        "continue",
+        "return",
+        "return_url",
+        "callback",
+        "account",
+        "kyc",
+        "reward",
+        "claim",
+    }
+)
 
 # Regex to find full URLs inside a text message.
 FULL_URL_PATTERN = re.compile(r"https?://[^\s<>\"'\]\)\}]+", re.IGNORECASE)
@@ -285,27 +352,108 @@ def _is_shortener_domain(hostname: str) -> bool:
     )
 
 
-def _is_ip_hostname(hostname: str) -> bool:
-    """Return True if the hostname is an IPv4, IPv6, or obfuscated integer IP."""
+def _classify_ip_hostname(hostname: str) -> tuple[bool, str | None]:
+    """Return (True, version_label) if hostname is an IPv4, IPv6, or obfuscated IP."""
     if not hostname:
-        return False
+        return False, None
 
-    # Strip brackets from IPv6 hostnames if present.
     candidate = hostname.strip("[]")
     try:
-        ipaddress.ip_address(candidate)
-        return True
+        ip_obj = ipaddress.ip_address(candidate)
+        return True, f"IPv{ip_obj.version}"
     except ValueError:
         pass
 
     # Catch obfuscated single-integer IPv4 addresses (e.g. http://2130706433)
     # or hex-encoded IPv4 octets (e.g. http://0x7f.0.0.1).
     if re.fullmatch(r"\d+", candidate):
-        return True
+        return True, "Obfuscated IP"
     if re.fullmatch(r"(?:0x[0-9a-fA-F]+|\d+)(?:\.(?:0x[0-9a-fA-F]+|\d+)){3}", candidate):
-        return True
+        return True, "Obfuscated IP"
 
-    return False
+    return False, None
+
+
+def _is_ip_hostname(hostname: str) -> bool:
+    """Return True if the hostname is an IPv4, IPv6, or obfuscated integer IP."""
+    is_ip, _ = _classify_ip_hostname(hostname)
+    return is_ip
+
+
+def _split_domain_parts(hostname: str) -> tuple[str, str, list[str]]:
+    """
+    Split a domain hostname into (subdomain, root_domain, subdomain_labels),
+    supporting common two-level suffixes like .co.uk and .gov.in statically.
+    """
+    labels = [label for label in hostname.rstrip(".").split(".") if label]
+    if not labels:
+        return "", "", []
+
+    if len(labels) >= 3 and ".".join(labels[-2:]) in MULTI_PART_TLDS:
+        root_domain = ".".join(labels[-3:])
+        subdomain_labels = labels[:-3]
+    elif len(labels) >= 2:
+        root_domain = ".".join(labels[-2:])
+        subdomain_labels = labels[:-2]
+    else:
+        root_domain = labels[0]
+        subdomain_labels = []
+
+    return ".".join(subdomain_labels), root_domain, subdomain_labels
+
+
+def _inspect_punycode_and_unicode(hostname: str) -> tuple[bool, bool, str | None, bool]:
+    """
+    Safely inspect a hostname for Punycode ('xn--') or non-ASCII Unicode labels.
+
+    Returns:
+        (has_punycode, has_unicode, decoded_representation, is_invalid_punycode)
+    """
+    if not hostname:
+        return False, False, None, False
+
+    labels = [label for label in hostname.split(".") if label]
+    has_punycode = any(label.startswith("xn--") for label in labels)
+    has_unicode = any(ord(ch) > 127 for ch in hostname)
+
+    if has_punycode:
+        decoded_labels: list[str] = []
+        for label in labels:
+            if label.startswith("xn--"):
+                try:
+                    decoded_labels.append(label.encode("ascii").decode("idna"))
+                except UnicodeError:
+                    return True, has_unicode, None, True
+            else:
+                decoded_labels.append(label)
+        return True, has_unicode, ".".join(decoded_labels), False
+
+    if has_unicode:
+        try:
+            ascii_idna = hostname.encode("idna").decode("ascii")
+            return False, True, ascii_idna, False
+        except UnicodeError:
+            return False, True, None, True
+
+    return False, False, None, False
+
+
+def _extract_suspicious_param_names(query: str) -> list[str]:
+    """Extract suspicious query parameter names while strictly omitting values."""
+    if not query:
+        return []
+
+    flagged: list[str] = []
+    seen: set[str] = set()
+    for name, _value in parse_qsl(query, keep_blank_values=True):
+        clean_name = name.strip().lower()
+        if clean_name and clean_name not in seen:
+            if clean_name in SUSPICIOUS_PARAM_NAMES or any(
+                kw in clean_name for kw in ("pass", "token", "otp", "redirect", "login", "auth")
+            ):
+                seen.add(clean_name)
+                flagged.append(clean_name)
+    return flagged
 
 
 def _build_url_safety_tips(risk_score: int, reasons: list[str]) -> list[str]:
@@ -366,7 +514,7 @@ def _build_message_safety_tips(risk_score: int, reasons: list[str]) -> list[str]
     return tips
 
 
-def analyze_url(url: str) -> dict:
+def analyze_url(url: str, include_details: bool = False) -> dict:
     """
     Analyze a URL using static phishing heuristics without visiting it.
 
@@ -376,37 +524,79 @@ def analyze_url(url: str) -> dict:
     - detected_reasons (list of human-readable findings)
     - safety_tips (list of actionable recommendations)
     - analyzed_type ("url")
+    And when include_details=True, also includes:
+    - url_breakdown (structured protocol, domain, IP, Punycode, parameter,
+      and plain-language indicator explanations with query values redacted)
     """
+    empty_breakdown = {
+        "protocol": "missing",
+        "hostname": "",
+        "subdomain": "",
+        "root_domain": "",
+        "port": None,
+        "path": "",
+        "url_length": 0,
+        "is_ip_address": False,
+        "ip_version": None,
+        "is_punycode": False,
+        "punycode_decoded": None,
+        "suspicious_characters": [],
+        "suspicious_params": [],
+        "indicator_explanations": [],
+    }
+
     if not isinstance(url, str):
-        return {
+        result = {
             "risk_score": 0,
             "risk_level": "Safe",
             "detected_reasons": ["Invalid input: URL must be text."],
             "safety_tips": ["Provide a valid URL string to analyze."],
             "analyzed_type": "url",
         }
+        if include_details:
+            result["url_breakdown"] = empty_breakdown
+        return result
 
     cleaned_url = url.strip()
     if not cleaned_url:
-        return {
+        result = {
             "risk_score": 0,
             "risk_level": "Safe",
             "detected_reasons": [],
             "safety_tips": ["Please enter a non-empty URL to analyze."],
             "analyzed_type": "url",
         }
+        if include_details:
+            result["url_breakdown"] = empty_breakdown
+        return result
 
     score = 0
     reasons: list[str] = []
+    suspicious_characters: list[str] = []
+    indicator_explanations: list[dict[str, str]] = []
+
+    def _add_indicator(reason_text: str, indicator_name: str, explanation: str) -> None:
+        reasons.append(reason_text)
+        indicator_explanations.append(
+            {"indicator": indicator_name, "explanation": explanation}
+        )
 
     # Rule: Unusually long URLs (checked before truncating untrusted input).
     url_length = len(cleaned_url)
     if url_length > VERY_LONG_URL_LENGTH:
         score += 15
-        reasons.append(f"URL is unusually long ({url_length} characters), which can hide malicious parameters.")
+        _add_indicator(
+            f"URL is unusually long ({url_length} characters), which can hide malicious parameters.",
+            "Unusually Long URL",
+            f"This link has {url_length} characters. Phishing links often add long strings to hide the real destination domain on smaller screens.",
+        )
     elif url_length > MODERATE_LONG_URL_LENGTH:
         score += 10
-        reasons.append(f"URL is longer than typical links ({url_length} characters).")
+        _add_indicator(
+            f"URL is longer than typical links ({url_length} characters).",
+            "Long URL Length",
+            f"This link has {url_length} characters, which is longer than standard homepages and warrants closer inspection.",
+        )
 
     # Truncate overly long untrusted input before parsing/regex checks.
     safe_url = cleaned_url[:MAX_URL_LENGTH]
@@ -414,24 +604,46 @@ def analyze_url(url: str) -> dict:
     # Rule: Detect whitespace or control characters inside a URL.
     if re.search(r"[\s\x00-\x1f\x7f]", safe_url):
         score += 15
-        reasons.append("URL contains whitespace or control characters, which is an unusual URL structure.")
+        suspicious_characters.append("Whitespace or control characters")
+        _add_indicator(
+            "URL contains whitespace or control characters, which is an unusual URL structure.",
+            "Whitespace / Control Characters",
+            "Standard web links do not contain spaces or hidden control characters; attackers sometimes use them to confuse URL parsers.",
+        )
 
     # Inspect scheme safely without modifying the original check logic.
     scheme_match = re.match(r"^([a-zA-Z][a-zA-Z0-9+.-]*):", safe_url)
     explicit_scheme = scheme_match.group(1).lower() if scheme_match else ""
+    protocol_label = explicit_scheme if explicit_scheme else "missing"
 
     if explicit_scheme in DANGEROUS_SCHEMES:
         score += 60
-        reasons.append(f"Uses a dangerous URL scheme ('{explicit_scheme}:') instead of HTTPS.")
+        _add_indicator(
+            f"Uses a dangerous URL scheme ('{explicit_scheme}:') instead of HTTPS.",
+            "Dangerous URL Scheme",
+            f"The '{explicit_scheme}:' scheme can execute scripts or embed raw data directly instead of opening a standard HTTPS webpage.",
+        )
     elif explicit_scheme == "http":
         score += 15
-        reasons.append("Uses unencrypted HTTP instead of HTTPS.")
+        _add_indicator(
+            "Uses unencrypted HTTP instead of HTTPS.",
+            "Unencrypted HTTP",
+            "HTTP does not encrypt traffic between your browser and the website, making login credentials and forms unsafe.",
+        )
     elif not explicit_scheme:
         score += 10
-        reasons.append("URL does not explicitly specify HTTPS.")
+        _add_indicator(
+            "URL does not explicitly specify HTTPS.",
+            "Missing HTTPS Protocol",
+            "No 'https://' prefix was provided, so encryption cannot be assumed from the link text alone.",
+        )
     elif explicit_scheme != "https":
         score += 20
-        reasons.append(f"Uses an unusual URL scheme ('{explicit_scheme}://') instead of HTTPS.")
+        _add_indicator(
+            f"Uses an unusual URL scheme ('{explicit_scheme}://') instead of HTTPS.",
+            "Non-HTTPS Protocol",
+            f"The '{explicit_scheme}://' protocol is uncommon for regular sign-in or public web pages.",
+        )
 
     # Add a temporary scheme if none was supplied so urlsplit can extract hostname/path.
     parse_target = safe_url if explicit_scheme else f"http://{safe_url}"
@@ -442,93 +654,183 @@ def analyze_url(url: str) -> dict:
         port = parsed.port
     except ValueError:
         score += 30
-        reasons.append("URL has a malformed structure or invalid port/host format.")
+        suspicious_characters.append("Malformed host/port syntax")
+        _add_indicator(
+            "URL has a malformed structure or invalid port/host format.",
+            "Malformed URL Structure",
+            "The link could not be parsed cleanly because its host brackets or port number are invalid.",
+        )
         final_score = min(score, 100)
-        return {
+        result = {
             "risk_score": final_score,
             "risk_level": _get_risk_level(final_score),
             "detected_reasons": reasons,
             "safety_tips": _build_url_safety_tips(final_score, reasons),
             "analyzed_type": "url",
         }
+        if include_details:
+            result["url_breakdown"] = {
+                **empty_breakdown,
+                "protocol": protocol_label,
+                "url_length": url_length,
+                "suspicious_characters": suspicious_characters,
+                "indicator_explanations": indicator_explanations,
+            }
+        return result
 
     hostname = (parsed.hostname or "").lower()
     netloc = parsed.netloc or ""
+    path_display = parsed.path or "/"
 
     # Rule: Detect @ symbols in netloc (hides the real destination host after @).
     if "@" in netloc:
         score += 30
-        reasons.append("Contains an '@' symbol in the domain section, which can disguise the real website.")
+        suspicious_characters.append("'@' symbol in authority/domain section")
+        _add_indicator(
+            "Contains an '@' symbol in the domain section, which can disguise the real website.",
+            "'@' Authority Trick",
+            "Browsers ignore text before '@' in a URL's host section and connect to the domain after '@', making 'https://trusted.com@evil.com' go to evil.com.",
+        )
 
     # Rule: Detect non-standard ports.
     if port is not None and port not in (80, 443):
         score += 10
-        reasons.append(f"Uses a non-standard port (:{port}), which is uncommon for legitimate websites.")
+        suspicious_characters.append(f"Non-standard port (:{port})")
+        _add_indicator(
+            f"Uses a non-standard port (:{port}), which is uncommon for legitimate websites.",
+            "Non-Standard Port",
+            f"Most legitimate websites run on standard ports 80 or 443; port :{port} is unusual for public services.",
+        )
 
     # Rule: Detect multiple slashes inside the URL path or embedded http(s) redirects.
     if "//" in parsed.path:
         score += 10
-        reasons.append("Contains unusual '//' sequences inside the URL path.")
+        suspicious_characters.append("Double slash '//' in path")
+        _add_indicator(
+            "Contains unusual '//' sequences inside the URL path.",
+            "Unusual Path Slashes",
+            "Extra '//' sequences in the path can be used to obfuscate URL routing or mimic a separate URL.",
+        )
     if re.search(r"https?://", f"{parsed.path}?{parsed.query}", re.IGNORECASE):
         score += 15
-        reasons.append("Embeds another URL inside the path or query string (possible open redirect).")
+        suspicious_characters.append("Embedded URL in path/query")
+        _add_indicator(
+            "Embeds another URL inside the path or query string (possible open redirect).",
+            "Embedded Redirect URL",
+            "Links containing another 'http://' or 'https://' inside the query/path may silently bounce you to a different site.",
+        )
 
     # Rule: Excessive percent-encoding often used to obfuscate URLs.
     encoded_count = len(re.findall(r"%[0-9a-fA-F]{2}", safe_url))
     if encoded_count >= 5:
         score += 10
-        reasons.append(f"Contains heavy percent-encoding ({encoded_count} encoded sequences) that may obscure the link.")
+        suspicious_characters.append(f"Heavy percent-encoding ({encoded_count} %XX sequences)")
+        _add_indicator(
+            f"Contains heavy percent-encoding ({encoded_count} encoded sequences) that may obscure the link.",
+            "Heavy Percent-Encoding",
+            "Many '%XX' hex codes can hide suspicious words or redirect destinations from casual inspection.",
+        )
+
+    is_ip = False
+    ip_version: str | None = None
+    is_punycode = False
+    punycode_decoded: str | None = None
+    subdomain = ""
+    root_domain = ""
 
     if hostname:
         # Rule: Detect IP addresses used as hostnames.
-        if _is_ip_hostname(hostname):
+        is_ip, ip_version = _classify_ip_hostname(hostname)
+        if is_ip:
             score += 35
-            reasons.append(f"Uses a raw IP address ({hostname}) instead of a normal domain name.")
+            _add_indicator(
+                f"Uses a raw IP address ({hostname}) instead of a normal domain name.",
+                f"Raw {ip_version} Hostname",
+                "Legitimate banks and portals use registered domain names rather than raw IP addresses.",
+            )
         else:
             # Rule: Detect known URL shorteners.
             if _is_shortener_domain(hostname):
                 score += 35
-                reasons.append(f"Uses a known URL shortener ({hostname}) that hides the final destination.")
-
-            # Rule: Detect punycode or non-ASCII homograph domains.
-            labels = [label for label in hostname.split(".") if label]
-            if any(label.startswith("xn--") for label in labels):
-                score += 30
-                reasons.append("Uses a Punycode domain ('xn--'), which can disguise look-alike characters.")
-            elif any(ord(ch) > 127 for ch in hostname):
-                score += 30
-                reasons.append("Contains non-ASCII characters in the domain name (possible homograph attack).")
-
-            # Rule: Detect suspicious subdomains (excessive depth or brand/auth spoofing).
-            trimmed_labels = labels[1:] if labels and labels[0] == "www" else labels
-            subdomain_labels = trimmed_labels[:-2] if len(trimmed_labels) > 2 else []
-            subdomain_text = ".".join(subdomain_labels)
-
-            if len(trimmed_labels) >= 4:
-                score += 20
-                reasons.append(
-                    f"Has too many subdomains ({len(subdomain_labels)} subdomain levels), a common phishing tactic."
+                _add_indicator(
+                    f"Uses a known URL shortener ({hostname}) that hides the final destination.",
+                    "URL Shortener",
+                    f"'{hostname}' masks the real website address until visited, which attackers exploit in SMS and QR scams.",
                 )
 
-            if subdomain_text:
+            # Rule: Detect punycode or non-ASCII homograph domains safely.
+            has_punycode, has_unicode, decoded_host, invalid_punycode = _inspect_punycode_and_unicode(hostname)
+            is_punycode = has_punycode or has_unicode
+            punycode_decoded = decoded_host
+
+            if invalid_punycode:
+                score += 30
+                suspicious_characters.append("Invalid Punycode ('xn--') encoding")
+                _add_indicator(
+                    "Uses a Punycode domain ('xn--') with invalid or malformed encoding.",
+                    "Invalid Punycode Domain",
+                    "This domain uses malformed internationalized 'xn--' encoding, which is suspicious and cannot decode cleanly.",
+                )
+            elif has_punycode:
+                score += 30
+                _add_indicator(
+                    "Uses a Punycode domain ('xn--'), which can disguise look-alike characters.",
+                    "Punycode Homograph Domain",
+                    f"The 'xn--' label decodes to '{decoded_host}', which can mimic a trusted brand using visually similar characters.",
+                )
+            elif has_unicode:
+                score += 30
+                suspicious_characters.append("Non-ASCII Unicode characters in domain")
+                _add_indicator(
+                    "Contains non-ASCII characters in the domain name (possible homograph attack).",
+                    "Unicode Homograph Characters",
+                    f"Non-ASCII characters in '{hostname}' (Punycode: {decoded_host}) can imitate familiar English letters.",
+                )
+
+            # Rule: Detect suspicious subdomains using multi-level TLD awareness.
+            subdomain, root_domain, subdomain_labels = _split_domain_parts(hostname)
+            non_www_subdomains = [
+                lbl for idx, lbl in enumerate(subdomain_labels) if not (idx == 0 and lbl == "www")
+            ]
+
+            if len(non_www_subdomains) >= 2:
+                score += 20
+                _add_indicator(
+                    f"Has too many subdomains ({len(non_www_subdomains)} subdomain levels), a common phishing tactic.",
+                    "Excessive Subdomains",
+                    f"Multiple subdomain levels ('{subdomain}') before the root domain ('{root_domain}') are often used to make a fake site look official.",
+                )
+
+            if subdomain:
                 spoof_hits = [
                     kw
                     for kw in (*IMPERSONATED_BRAND_KEYWORDS, "login", "verify", "secure", "update")
-                    if kw in subdomain_text
+                    if kw in subdomain
                 ]
                 if spoof_hits:
                     score += 15
-                    reasons.append(
-                        f"Subdomain contains suspicious or brand-impersonating keyword(s): {', '.join(spoof_hits)}."
+                    _add_indicator(
+                        f"Subdomain contains suspicious or brand-impersonating keyword(s): {', '.join(spoof_hits)}.",
+                        "Suspicious Subdomain Keywords",
+                        f"Keywords ({', '.join(spoof_hits)}) appear in the subdomain rather than the true root domain '{root_domain}'.",
                     )
 
             # Rule: Excessive hyphens in the hostname.
             if hostname.count("-") >= 4:
                 score += 10
-                reasons.append("Domain name contains an unusually high number of hyphens.")
+                suspicious_characters.append(f"{hostname.count('-')} hyphens in hostname")
+                _add_indicator(
+                    "Domain name contains an unusually high number of hyphens.",
+                    "Excessive Hyphens",
+                    "Legitimate brand domains rarely string together four or more hyphens.",
+                )
     elif explicit_scheme not in DANGEROUS_SCHEMES:
         score += 20
-        reasons.append("URL does not contain a valid hostname.")
+        _add_indicator(
+            "URL does not contain a valid hostname.",
+            "Missing Hostname",
+            "No valid domain name or IP host could be extracted from this input.",
+        )
 
     # Rule: Detect suspicious words across hostname, path, and query.
     inspectable_text = f"{hostname}{parsed.path}?{parsed.query}".lower()
@@ -537,18 +839,52 @@ def analyze_url(url: str) -> dict:
         # 15 points for the first keyword, +5 per additional keyword up to 25 points.
         word_score = min(15 + (len(matched_words) - 1) * 5, 25)
         score += word_score
-        reasons.append(
-            f"Contains suspicious keyword(s) in URL: {', '.join(matched_words)}."
+        _add_indicator(
+            f"Contains suspicious keyword(s) in URL: {', '.join(matched_words)}.",
+            "Phishing Keywords in URL",
+            f"Terms like {', '.join(matched_words)} frequently appear in credential-harvesting or fake reward links.",
+        )
+
+    # Extract suspicious query parameter names (strictly omitting sensitive values).
+    suspicious_params = _extract_suspicious_param_names(parsed.query)
+    if suspicious_params:
+        indicator_explanations.append(
+            {
+                "indicator": "Suspicious Query Parameters",
+                "explanation": (
+                    f"Parameter name(s) [{', '.join(suspicious_params)}] commonly carry login, OTP, token, or redirect data. Values are redacted for privacy."
+                ),
+            }
         )
 
     final_score = min(score, 100)
-    return {
+    result = {
         "risk_score": final_score,
         "risk_level": _get_risk_level(final_score),
         "detected_reasons": reasons,
         "safety_tips": _build_url_safety_tips(final_score, reasons),
         "analyzed_type": "url",
     }
+
+    if include_details:
+        result["url_breakdown"] = {
+            "protocol": protocol_label,
+            "hostname": hostname,
+            "subdomain": subdomain,
+            "root_domain": root_domain,
+            "port": port,
+            "path": path_display,
+            "url_length": url_length,
+            "is_ip_address": is_ip,
+            "ip_version": ip_version,
+            "is_punycode": is_punycode,
+            "punycode_decoded": punycode_decoded,
+            "suspicious_characters": suspicious_characters,
+            "suspicious_params": suspicious_params,
+            "indicator_explanations": indicator_explanations,
+        }
+
+    return result
 
 
 def analyze_message(message: str) -> dict:

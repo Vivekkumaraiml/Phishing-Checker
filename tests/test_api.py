@@ -82,6 +82,26 @@ class TestFlaskApiIntegration(unittest.TestCase):
         self.assertEqual(res_empty.status_code, 400)
         self.assertIn("cannot be blank", res_empty.get_json()["error"])
 
+    def test_check_url_detailed_returns_breakdown_without_secret_values(self):
+        response = self.client.post(
+            "/api/check-url?detailed=1",
+            json={
+                "url": "http://login.example.co.uk/verify?token=TOPSECRET123&next=https://evil.test",
+                "detailed": True,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertTrue(EXPECTED_KEYS.issubset(set(data.keys())))
+        self.assertIn("url_breakdown", data)
+        bd = data["url_breakdown"]
+        self.assertEqual(bd["protocol"], "http")
+        self.assertEqual(bd["root_domain"], "example.co.uk")
+        self.assertEqual(bd["subdomain"], "login")
+        self.assertIn("token", bd["suspicious_params"])
+        self.assertIn("next", bd["suspicious_params"])
+        self.assertNotIn("TOPSECRET123", str(data))
+
     def test_check_message_legitimate_returns_200(self):
         response = self.client.post(
             "/api/check-message",

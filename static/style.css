@@ -1089,6 +1089,85 @@ body {
     border-left-color: var(--accent-orange);
 }
 
+/* Advanced URL Technical Breakdown */
+.breakdown-card {
+    margin-top: 1.25rem;
+}
+
+.breakdown-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.9rem;
+}
+
+.breakdown-head h4 {
+    margin-bottom: 0;
+}
+
+.breakdown-privacy-note {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--green-primary);
+    background: var(--green-soft);
+    border: 1px solid var(--green-border);
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+}
+
+.breakdown-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.breakdown-item {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-sm);
+    padding: 0.65rem 0.8rem;
+}
+
+.breakdown-item dt {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 0.2rem;
+}
+
+.breakdown-item dd {
+    font-size: 0.86rem;
+    font-weight: 650;
+    color: var(--text-dark);
+    word-break: break-word;
+}
+
+.breakdown-item.is-flagged {
+    background: var(--warn-bg);
+    border-color: var(--warn-border);
+}
+
+.breakdown-item.is-flagged dd {
+    color: var(--warn-text);
+}
+
+.breakdown-explanations {
+    margin-top: 1rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--border-light);
+}
+
+.breakdown-explanations h5 {
+    font-size: 0.9rem;
+    font-weight: 750;
+    color: var(--green-primary);
+    margin-bottom: 0.6rem;
+}
+
 /* How It Works 3 Steps */
 .steps-grid {
     display: grid;
@@ -1496,6 +1575,10 @@ body {
 
 /* Tablet & Mobile Responsive Breakpoints */
 @media (max-width: 1120px) {
+    .breakdown-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
     .hero-grid,
     .about-grid,
     .green-callout-banner {
@@ -1572,7 +1655,8 @@ body {
     .hero-tier-grid,
     .callout-stats,
     .tips-grid,
-    .footer-grid {
+    .footer-grid,
+    .breakdown-grid {
         grid-template-columns: 1fr;
     }
 

@@ -72,6 +72,84 @@ class TestAnalyzeUrl(unittest.TestCase):
         bad_port = analyze_url("http://example.com:99999/login")
         self.assertGreaterEqual(bad_port["risk_score"], 30)
 
+    def test_detailed_url_breakdown_standard_and_multilevel_tlds(self):
+        # Default call must still return exact 5 keys.
+        default_res = analyze_url("https://gscc.jharkhand.gov.in/")
+        self.assertEqual(set(default_res.keys()), EXPECTED_KEYS)
+        self.assertEqual(default_res["risk_level"], "Safe")
+
+        # Detailed mode handles multi-level .gov.in and .co.uk suffixes cleanly.
+        gov_res = analyze_url("https://gscc.jharkhand.gov.in/portal/home", include_details=True)
+        self.assertIn("url_breakdown", gov_res)
+        bd = gov_res["url_breakdown"]
+        self.assertEqual(bd["protocol"], "https")
+        self.assertEqual(bd["hostname"], "gscc.jharkhand.gov.in")
+        self.assertEqual(bd["subdomain"], "gscc")
+        self.assertEqual(bd["root_domain"], "jharkhand.gov.in")
+        self.assertEqual(bd["path"], "/portal/home")
+        self.assertFalse(bd["is_ip_address"])
+        self.assertFalse(bd["is_punycode"])
+
+        uk_res = analyze_url("https://login.paypal.verify.example.co.uk/auth", include_details=True)
+        uk_bd = uk_res["url_breakdown"]
+        self.assertEqual(uk_bd["root_domain"], "example.co.uk")
+        self.assertEqual(uk_bd["subdomain"], "login.paypal.verify")
+        self.assertGreaterEqual(uk_res["risk_score"], 30)
+
+    def test_detailed_url_ipv4_ipv6_and_malformed(self):
+        ipv4_res = analyze_url("http://192.168.1.50:8080/login", include_details=True)
+        bd4 = ipv4_res["url_breakdown"]
+        self.assertTrue(bd4["is_ip_address"])
+        self.assertEqual(bd4["ip_version"], "IPv4")
+        self.assertEqual(bd4["port"], 8080)
+        self.assertEqual(bd4["root_domain"], "")
+
+        ipv6_res = analyze_url("http://[::1]:8443/verify", include_details=True)
+        bd6 = ipv6_res["url_breakdown"]
+        self.assertTrue(bd6["is_ip_address"])
+        self.assertEqual(bd6["ip_version"], "IPv6")
+        self.assertEqual(bd6["port"], 8443)
+
+        malformed_res = analyze_url("http://[::1", include_details=True)
+        self.assertGreaterEqual(malformed_res["risk_score"], 30)
+        self.assertIn("url_breakdown", malformed_res)
+
+    def test_detailed_url_punycode_unicode_and_invalid_punycode(self):
+        puny_res = analyze_url("https://xn--pple-43d.com/login", include_details=True)
+        bd_puny = puny_res["url_breakdown"]
+        self.assertTrue(bd_puny["is_punycode"])
+        self.assertIsNotNone(bd_puny["punycode_decoded"])
+        self.assertTrue(len(bd_puny["indicator_explanations"]) >= 1)
+
+        unicode_res = analyze_url("https://аррӏе.com/signin", include_details=True)
+        bd_uni = unicode_res["url_breakdown"]
+        self.assertTrue(bd_uni["is_punycode"])
+        self.assertIn("xn--", bd_uni["punycode_decoded"])
+
+        invalid_puny = analyze_url("https://xn--invalid---punycode-.com", include_details=True)
+        bd_inv = invalid_puny["url_breakdown"]
+        self.assertTrue(bd_inv["is_punycode"])
+        self.assertIsNone(bd_inv["punycode_decoded"])
+        self.assertGreaterEqual(invalid_puny["risk_score"], 30)
+
+    def test_detailed_url_suspicious_chars_and_redacted_params(self):
+        secret_url = (
+            "https://trusted.com@evil-login-verify-site.com//auth"
+            "?token=SUPER_SECRET_TOKEN_999&otp=482910&redirect=http://phish.test"
+        )
+        res = analyze_url(secret_url, include_details=True)
+        bd = res["url_breakdown"]
+        self.assertGreaterEqual(res["risk_score"], 60)
+        self.assertIn("token", bd["suspicious_params"])
+        self.assertIn("otp", bd["suspicious_params"])
+        self.assertIn("redirect", bd["suspicious_params"])
+        self.assertTrue(any("@" in item for item in bd["suspicious_characters"]))
+        self.assertTrue(any("//" in item for item in bd["suspicious_characters"]))
+        # Sensitive query parameter values MUST never be exposed.
+        serialized = str(res)
+        self.assertNotIn("SUPER_SECRET_TOKEN_999", serialized)
+        self.assertNotIn("482910", serialized)
+
 
 class TestAnalyzeMessage(unittest.TestCase):
     """Test cases for analyze_message()."""

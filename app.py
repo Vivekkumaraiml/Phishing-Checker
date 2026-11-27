@@ -64,7 +64,11 @@ def check_url():
     if error_response is not None:
         return error_response
 
-    result = analyze_url(url_value)
+    payload = request.get_json(silent=True) or {}
+    detailed_param = request.args.get("detailed", "").lower() in ("1", "true", "yes")
+    include_details = detailed_param or (payload.get("detailed") is True)
+
+    result = analyze_url(url_value, include_details=include_details)
     return jsonify(result), 200
 
 

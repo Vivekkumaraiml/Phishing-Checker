@@ -36,6 +36,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const safeCaveatNote = document.getElementById("safe-caveat-note");
     const detectedReasonsList = document.getElementById("detected-reasons-list");
     const safetyTipsList = document.getElementById("safety-tips-list");
+    const urlBreakdownCard = document.getElementById("url-breakdown-card");
+    const urlBreakdownGrid = document.getElementById("url-breakdown-grid");
+    const urlExplanationsWrap = document.getElementById("url-explanations-wrap");
+    const urlExplanationsList = document.getElementById("url-explanations-list");
 
     // Scan history elements
     const historyList = document.getElementById("history-list");
@@ -99,6 +103,7 @@ document.addEventListener("DOMContentLoaded", () => {
         urlInput.value = "";
         messageInput.value = "";
         hideError();
+        renderUrlBreakdown(null);
         loadingState.classList.add("hidden");
         resultContent.classList.add("hidden");
         emptyState.classList.remove("hidden");
@@ -127,7 +132,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         await runScan({
             endpoint: "/api/check-url",
-            payload: { url: urlValue },
+            payload: { url: urlValue, detailed: true },
             button: analyzeUrlBtn,
             originalInput: urlValue,
         });
@@ -273,8 +278,95 @@ document.addEventListener("DOMContentLoaded", () => {
             safetyTipsList.appendChild(li);
         });
 
+        renderUrlBreakdown(result.url_breakdown);
+
         emptyState.classList.add("hidden");
         resultContent.classList.remove("hidden");
+    }
+
+    function renderUrlBreakdown(breakdown) {
+        if (!urlBreakdownCard || !urlBreakdownGrid) {
+            return;
+        }
+        urlBreakdownGrid.innerHTML = "";
+        if (urlExplanationsList) {
+            urlExplanationsList.innerHTML = "";
+        }
+
+        if (!breakdown || typeof breakdown !== "object") {
+            urlBreakdownCard.classList.add("hidden");
+            return;
+        }
+
+        const suspiciousChars = Array.isArray(breakdown.suspicious_characters)
+            ? breakdown.suspicious_characters
+            : [];
+        const suspiciousParams = Array.isArray(breakdown.suspicious_params)
+            ? breakdown.suspicious_params
+            : [];
+
+        const rows = [
+            { label: "Protocol", value: breakdown.protocol || "missing", flagged: breakdown.protocol !== "https" },
+            { label: "Hostname", value: breakdown.hostname || "None", flagged: !breakdown.hostname },
+            { label: "Subdomain", value: breakdown.subdomain || "None", flagged: false },
+            { label: "Root Domain", value: breakdown.root_domain || (breakdown.is_ip_address ? "N/A (Raw IP)" : "None"), flagged: false },
+            { label: "Port", value: breakdown.port !== null && breakdown.port !== undefined ? String(breakdown.port) : "Default", flagged: breakdown.port !== null && breakdown.port !== undefined && breakdown.port !== 80 && breakdown.port !== 443 },
+            { label: "Path", value: breakdown.path || "/", flagged: false },
+            { label: "URL Length", value: `${breakdown.url_length ?? 0} chars`, flagged: (breakdown.url_length ?? 0) > 75 },
+            {
+                label: "IP Address",
+                value: breakdown.is_ip_address ? `Yes (${breakdown.ip_version || "IP"})` : "No",
+                flagged: Boolean(breakdown.is_ip_address),
+            },
+            {
+                label: "Punycode / IDN",
+                value: breakdown.is_punycode
+                    ? `Yes (${breakdown.punycode_decoded || "invalid/malformed"})`
+                    : "No",
+                flagged: Boolean(breakdown.is_punycode),
+            },
+            {
+                label: "Suspicious Structures",
+                value: suspiciousChars.length > 0 ? suspiciousChars.join("; ") : "None detected",
+                flagged: suspiciousChars.length > 0,
+            },
+            {
+                label: "Suspicious Query Params",
+                value: suspiciousParams.length > 0 ? `${suspiciousParams.join(", ")} (values redacted)` : "None flagged",
+                flagged: suspiciousParams.length > 0,
+            },
+        ];
+
+        rows.forEach((row) => {
+            const box = document.createElement("div");
+            box.className = `breakdown-item${row.flagged ? " is-flagged" : ""}`;
+
+            const dt = document.createElement("dt");
+            dt.textContent = row.label;
+
+            const dd = document.createElement("dd");
+            dd.textContent = row.value;
+
+            box.appendChild(dt);
+            box.appendChild(dd);
+            urlBreakdownGrid.appendChild(box);
+        });
+
+        const explanations = Array.isArray(breakdown.indicator_explanations)
+            ? breakdown.indicator_explanations
+            : [];
+        if (urlExplanationsWrap && urlExplanationsList && explanations.length > 0) {
+            explanations.forEach((item) => {
+                const li = document.createElement("li");
+                li.textContent = `${item.indicator}: ${item.explanation}`;
+                urlExplanationsList.appendChild(li);
+            });
+            urlExplanationsWrap.classList.remove("hidden");
+        } else if (urlExplanationsWrap) {
+            urlExplanationsWrap.classList.add("hidden");
+        }
+
+        urlBreakdownCard.classList.remove("hidden");
     }
 
     /**
