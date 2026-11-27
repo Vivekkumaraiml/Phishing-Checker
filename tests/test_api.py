@@ -152,6 +152,37 @@ class TestFlaskApiIntegration(unittest.TestCase):
         self.assertEqual(res_empty.status_code, 400)
         self.assertIn("cannot be blank", res_empty.get_json()["error"])
 
+    def test_detailed_query_and_body_flag_include_indicator_details(self):
+        # Default message call still returns exact 5 keys
+        default_res = self.client.post(
+            "/api/check-message",
+            json={"message": "Urgent KYC expired, share OTP now."},
+        )
+        self.assertEqual(default_res.status_code, 200)
+        self.assertEqual(set(default_res.get_json().keys()), EXPECTED_KEYS)
+
+        # Body detailed=True includes structured indicator_details
+        detailed_res = self.client.post(
+            "/api/check-message",
+            json={"message": "Urgent KYC expired, share OTP now.", "detailed": True},
+        )
+        self.assertEqual(detailed_res.status_code, 200)
+        msg_data = detailed_res.get_json()
+        self.assertTrue(EXPECTED_KEYS.issubset(msg_data.keys()))
+        self.assertIn("indicator_details", msg_data)
+        self.assertGreater(len(msg_data["indicator_details"]), 0)
+
+        # Query ?detailed=1 on URL endpoint returns indicator_details and url_breakdown
+        url_res = self.client.post(
+            "/api/check-url?detailed=1",
+            json={"url": "http://192.168.0.1/login"},
+        )
+        self.assertEqual(url_res.status_code, 200)
+        url_data = url_res.get_json()
+        self.assertIn("indicator_details", url_data)
+        self.assertIn("url_breakdown", url_data)
+        self.assertGreater(len(url_data["indicator_details"]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

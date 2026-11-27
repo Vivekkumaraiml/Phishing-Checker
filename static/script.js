@@ -31,6 +31,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const clearQrBtn = document.getElementById("clear-qr-btn");
 
     const resetAllBtn = document.getElementById("reset-all-btn");
+    const downloadPdfBtn = document.getElementById("download-pdf-btn");
 
     // Results section elements
     const resultsSection = document.getElementById("results-section");
@@ -57,6 +58,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     let selectedQrFile = null;
     let previewObjectUrl = null;
+    let lastReportRequest = null;
 
     // Scan history elements
     const historyList = document.getElementById("history-list");
@@ -202,11 +204,58 @@ document.addEventListener("DOMContentLoaded", () => {
         messageInput.value = "";
         clearQrSelection();
         hideError();
+        lastReportRequest = null;
+        downloadPdfBtn?.classList.add("hidden");
         renderUrlBreakdown(null);
         renderQrExtracted(null);
         loadingState.classList.add("hidden");
         resultContent.classList.add("hidden");
         emptyState.classList.remove("hidden");
+    });
+
+    downloadPdfBtn?.addEventListener("click", async () => {
+        if (!lastReportRequest) {
+            return;
+        }
+        hideError();
+        downloadPdfBtn.disabled = true;
+        const originalLabel = downloadPdfBtn.textContent;
+        downloadPdfBtn.textContent = "Generating PDF...";
+
+        try {
+            const response = await fetch("/api/report-pdf", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify(lastReportRequest),
+            });
+
+            if (!response.ok) {
+                const errData = await response.json().catch(() => null);
+                const msg =
+                    errData && typeof errData.error === "string"
+                        ? errData.error
+                        : `Could not generate PDF report (${response.status}).`;
+                showError(msg);
+                return;
+            }
+
+            const blob = await response.blob();
+            const blobUrl = URL.createObjectURL(blob);
+            const anchor = document.createElement("a");
+            anchor.href = blobUrl;
+            anchor.download = "phishguard-threat-report.pdf";
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+        } catch (error) {
+            showError("Could not reach the Flask server to download the PDF report.");
+        } finally {
+            downloadPdfBtn.disabled = false;
+            downloadPdfBtn.textContent = originalLabel;
+        }
     });
 
     clearHistoryBtn.addEventListener("click", () => {
@@ -235,6 +284,7 @@ document.addEventListener("DOMContentLoaded", () => {
             payload: { url: urlValue, detailed: true },
             button: analyzeUrlBtn,
             originalInput: urlValue,
+            reportRequest: { type: "url", url: urlValue },
         });
     });
 
@@ -251,9 +301,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
         await runScan({
             endpoint: "/api/check-message",
-            payload: { message: messageValue },
+            payload: { message: messageValue, detailed: true },
             button: analyzeMessageBtn,
             originalInput: messageValue,
+            reportRequest: { type: "message", message: messageValue },
         });
     });
 
@@ -269,6 +320,8 @@ document.addEventListener("DOMContentLoaded", () => {
         formData.append("file", selectedQrFile);
 
         hideError();
+        lastReportRequest = null;
+        downloadPdfBtn?.classList.add("hidden");
         setLoading(true, analyzeQrBtn);
 
         try {
@@ -292,6 +345,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 return;
             }
 
+            lastReportRequest = {
+                type: "qr",
+                payload_type: data.qr_payload_type || "text",
+                extracted_payload: data.extracted_payload || "",
+            };
             renderResult(data);
             saveHistoryEntry(data, data.extracted_payload || "");
             renderHistory();
@@ -306,8 +364,10 @@ document.addEventListener("DOMContentLoaded", () => {
     /**
      * Send a scan request to the Flask backend API and display results safely.
      */
-    async function runScan({ endpoint, payload, button, originalInput }) {
+    async function runScan({ endpoint, payload, button, originalInput, reportRequest }) {
         hideError();
+        lastReportRequest = null;
+        downloadPdfBtn?.classList.add("hidden");
         setLoading(true, button);
 
         try {
@@ -335,6 +395,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 return;
             }
 
+            lastReportRequest = reportRequest || null;
             renderResult(data);
             saveHistoryEntry(data, originalInput);
             renderHistory();
@@ -406,8 +467,48 @@ document.addEventListener("DOMContentLoaded", () => {
         riskMeterFill.style.width = `${Math.max(score, 4)}%`;
 
         detectedReasonsList.innerHTML = "";
+        const indicatorDetails = Array.isArray(result.indicator_details)
+            ? result.indicator_details
+            : [];
         const reasons = Array.isArray(result.detected_reasons) ? result.detected_reasons : [];
-        if (reasons.length === 0) {
+
+        if (indicatorDetails.length > 0) {
+            indicatorDetails.forEach((detail) => {
+                const li = document.createElement("li");
+                const metaRow = document.createElement("div");
+                metaRow.className = "indicator-meta-row";
+
+                const sevRaw = String(detail.severity || "Low").toLowerCase();
+                const sevClass = ["low", "medium", "high", "critical"].includes(sevRaw)
+                    ? `sev-${sevRaw}`
+                    : "sev-low";
+                const sevBadge = document.createElement("span");
+                sevBadge.className = `sev-badge ${sevClass}`;
+                sevBadge.textContent = String(detail.severity || "Low");
+
+                const ptsChip = document.createElement("span");
+                ptsChip.className = "points-chip";
+                ptsChip.textContent = `+${Number(detail.score_contribution || 0)} pts`;
+
+                const titleEl = document.createElement("span");
+                titleEl.className = "indicator-title";
+                titleEl.textContent = String(detail.indicator || "Indicator");
+
+                metaRow.appendChild(sevBadge);
+                metaRow.appendChild(ptsChip);
+                metaRow.appendChild(titleEl);
+                li.appendChild(metaRow);
+
+                if (detail.explanation) {
+                    const expEl = document.createElement("p");
+                    expEl.className = "indicator-explanation";
+                    expEl.textContent = String(detail.explanation);
+                    li.appendChild(expEl);
+                }
+
+                detectedReasonsList.appendChild(li);
+            });
+        } else if (reasons.length === 0) {
             const li = document.createElement("li");
             li.textContent = "No obvious rule-based phishing or scam indicators were detected.";
             detectedReasonsList.appendChild(li);
@@ -429,6 +530,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
         renderQrExtracted(result);
         renderUrlBreakdown(result.url_breakdown);
+
+        if (downloadPdfBtn) {
+            downloadPdfBtn.classList.toggle("hidden", !lastReportRequest);
+        }
 
         emptyState.classList.add("hidden");
         resultContent.classList.remove("hidden");

@@ -1,8 +1,11 @@
 """Flask web server and API endpoints for SW-16: Phishing Link & Scam Message Checker."""
 
-from flask import Flask, jsonify, render_template, request
+import io
+
+from flask import Flask, jsonify, render_template, request, send_file
 
 from backend.detector import analyze_message, analyze_url
+from backend.pdf_report import PDFReportError, generate_threat_report_pdf
 from backend.qr_scanner import MAX_QR_FILE_BYTES, QRScanError, scan_qr_image
 
 # Create the Flask application instance
@@ -88,8 +91,42 @@ def check_message():
     if error_response is not None:
         return error_response
 
-    result = analyze_message(message_value)
+    payload = request.get_json(silent=True) or {}
+    detailed_param = request.args.get("detailed", "").lower() in ("1", "true", "yes")
+    include_details = detailed_param or (payload.get("detailed") is True)
+
+    result = analyze_message(message_value, include_details=include_details)
     return jsonify(result), 200
+
+
+@app.route("/api/report-pdf", methods=["POST"])
+def report_pdf():
+    """Generate and return a sanitized PDF threat report for a scan."""
+    payload = request.get_json(silent=True)
+    if payload is None or not isinstance(payload, dict):
+        return (
+            jsonify(
+                {
+                    "error": (
+                        "Invalid JSON payload. Send a valid JSON object with "
+                        "Content-Type: application/json."
+                    )
+                }
+            ),
+            400,
+        )
+
+    try:
+        pdf_bytes = generate_threat_report_pdf(payload)
+    except PDFReportError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    return send_file(
+        io.BytesIO(pdf_bytes),
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name="phishguard-threat-report.pdf",
+    )
 
 
 @app.route("/api/check-qr", methods=["POST"])

@@ -268,6 +268,47 @@ class TestAnalyzeMessage(unittest.TestCase):
             self.assertEqual(res["risk_level"], "Safe", msg=f"False positive on: {msg}")
             self.assertLess(res["risk_score"], 30, msg=f"Score too high on: {msg}")
 
+    def test_url_indicator_details_when_requested(self):
+        url = "http://192.168.1.50/verify?token=SECRET_VAL_123"
+        default_res = analyze_url(url)
+        self.assertEqual(set(default_res.keys()), EXPECTED_KEYS)
+
+        detailed_res = analyze_url(url, include_details=True)
+        self.assertIn("indicator_details", detailed_res)
+        self.assertIn("url_breakdown", detailed_res)
+        details = detailed_res["indicator_details"]
+        self.assertGreaterEqual(len(details), 2)
+        self.assertNotIn("SECRET_VAL_123", str(details))
+        for item in details:
+            self.assertEqual(
+                set(item.keys()),
+                {"indicator", "severity", "score_contribution", "explanation"},
+            )
+            self.assertIn(item["severity"], {"Low", "Medium", "High", "Critical"})
+            self.assertIsInstance(item["score_contribution"], int)
+            self.assertGreater(item["score_contribution"], 0)
+            self.assertTrue(item["explanation"])
+
+    def test_message_indicator_details_when_requested(self):
+        scam_msg = "Aapka bank khata band ho jayega! Turant apna KYC update karo aur OTP batao."
+        default_res = analyze_message(scam_msg)
+        self.assertEqual(set(default_res.keys()), EXPECTED_KEYS)
+
+        detailed_res = analyze_message(scam_msg, include_details=True)
+        self.assertIn("indicator_details", detailed_res)
+        details = detailed_res["indicator_details"]
+        self.assertGreaterEqual(len(details), 2)
+        for item in details:
+            self.assertEqual(
+                set(item.keys()),
+                {"indicator", "severity", "score_contribution", "explanation"},
+            )
+            self.assertIn(item["severity"], {"Low", "Medium", "High", "Critical"})
+            self.assertGreater(item["score_contribution"], 0)
+
+        safe_detailed = analyze_message("Let's meet tomorrow morning at 10.", include_details=True)
+        self.assertEqual(safe_detailed["indicator_details"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

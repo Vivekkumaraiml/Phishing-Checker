@@ -220,7 +220,7 @@ def scan_qr_image(file_bytes: bytes, filename: str = "") -> dict:
         result = analyze_url(decoded_text, include_details=True)
         payload_type = "url"
     else:
-        result = analyze_message(decoded_text)
+        result = analyze_message(decoded_text, include_details=True)
         payload_type = "text"
 
     result["source"] = "qr"

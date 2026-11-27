@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 # Input bounds so untrusted user input cannot trigger excessive work.
 MAX_URL_LENGTH = 2048
@@ -343,6 +343,57 @@ def _get_risk_level(score: int) -> str:
     return "Dangerous"
 
 
+def _score_to_severity(points: int) -> str:
+    """Map an individual rule's score contribution to a severity label."""
+    if points >= 35:
+        return "Critical"
+    if points >= 25:
+        return "High"
+    if points >= 15:
+        return "Medium"
+    return "Low"
+
+
+def _redact_url_for_reason(raw_url: str) -> str:
+    """Redact userinfo passwords and query values when mentioning a URL in messages/reports."""
+    stripped = raw_url.strip()
+    has_scheme = bool(re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", stripped))
+    parse_target = stripped if has_scheme else f"http://{stripped}"
+    try:
+        parsed = urlsplit(parse_target)
+    except ValueError:
+        return "[malformed URL]"
+
+    netloc = parsed.netloc
+    if "@" in netloc:
+        userinfo, host_part = netloc.rsplit("@", 1)
+        if ":" in userinfo:
+            user_only = userinfo.split(":", 1)[0]
+            netloc = f"{user_only}:[redacted]@{host_part}"
+        else:
+            netloc = f"{userinfo}@{host_part}"
+
+    redacted_query = ""
+    if parsed.query:
+        pairs = parse_qsl(parsed.query, keep_blank_values=True)
+        redacted_query = (
+            "&".join(f"{k}=[redacted]" for k, _ in pairs) if pairs else "[redacted]"
+        )
+    redacted_fragment = "[redacted]" if parsed.fragment else ""
+    rebuilt = urlunsplit(
+        (
+            parsed.scheme if has_scheme else "",
+            netloc,
+            parsed.path,
+            redacted_query,
+            redacted_fragment,
+        )
+    )
+    if not has_scheme and rebuilt.startswith("//"):
+        rebuilt = rebuilt[2:]
+    return rebuilt
+
+
 def _is_shortener_domain(hostname: str) -> bool:
     """Return True if hostname matches a known URL shortener domain."""
     clean_host = hostname.lower().rstrip(".")
@@ -574,11 +625,25 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
     reasons: list[str] = []
     suspicious_characters: list[str] = []
     indicator_explanations: list[dict[str, str]] = []
+    indicator_details: list[dict] = []
 
-    def _add_indicator(reason_text: str, indicator_name: str, explanation: str) -> None:
+    def _add_indicator(
+        reason_text: str,
+        indicator_name: str,
+        explanation: str,
+        points: int = 0,
+    ) -> None:
         reasons.append(reason_text)
         indicator_explanations.append(
             {"indicator": indicator_name, "explanation": explanation}
+        )
+        indicator_details.append(
+            {
+                "indicator": indicator_name,
+                "severity": _score_to_severity(points),
+                "score_contribution": points,
+                "explanation": explanation,
+            }
         )
 
     # Rule: Unusually long URLs (checked before truncating untrusted input).
@@ -589,6 +654,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             f"URL is unusually long ({url_length} characters), which can hide malicious parameters.",
             "Unusually Long URL",
             f"This link has {url_length} characters. Phishing links often add long strings to hide the real destination domain on smaller screens.",
+            15,
         )
     elif url_length > MODERATE_LONG_URL_LENGTH:
         score += 10
@@ -596,6 +662,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             f"URL is longer than typical links ({url_length} characters).",
             "Long URL Length",
             f"This link has {url_length} characters, which is longer than standard homepages and warrants closer inspection.",
+            10,
         )
 
     # Truncate overly long untrusted input before parsing/regex checks.
@@ -609,6 +676,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             "URL contains whitespace or control characters, which is an unusual URL structure.",
             "Whitespace / Control Characters",
             "Standard web links do not contain spaces or hidden control characters; attackers sometimes use them to confuse URL parsers.",
+            15,
         )
 
     # Inspect scheme safely without modifying the original check logic.
@@ -622,6 +690,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             f"Uses a dangerous URL scheme ('{explicit_scheme}:') instead of HTTPS.",
             "Dangerous URL Scheme",
             f"The '{explicit_scheme}:' scheme can execute scripts or embed raw data directly instead of opening a standard HTTPS webpage.",
+            60,
         )
     elif explicit_scheme == "http":
         score += 15
@@ -629,6 +698,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             "Uses unencrypted HTTP instead of HTTPS.",
             "Unencrypted HTTP",
             "HTTP does not encrypt traffic between your browser and the website, making login credentials and forms unsafe.",
+            15,
         )
     elif not explicit_scheme:
         score += 10
@@ -636,6 +706,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             "URL does not explicitly specify HTTPS.",
             "Missing HTTPS Protocol",
             "No 'https://' prefix was provided, so encryption cannot be assumed from the link text alone.",
+            10,
         )
     elif explicit_scheme != "https":
         score += 20
@@ -643,6 +714,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             f"Uses an unusual URL scheme ('{explicit_scheme}://') instead of HTTPS.",
             "Non-HTTPS Protocol",
             f"The '{explicit_scheme}://' protocol is uncommon for regular sign-in or public web pages.",
+            20,
         )
 
     # Add a temporary scheme if none was supplied so urlsplit can extract hostname/path.
@@ -659,6 +731,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             "URL has a malformed structure or invalid port/host format.",
             "Malformed URL Structure",
             "The link could not be parsed cleanly because its host brackets or port number are invalid.",
+            30,
         )
         final_score = min(score, 100)
         result = {
@@ -669,6 +742,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             "analyzed_type": "url",
         }
         if include_details:
+            result["indicator_details"] = indicator_details
             result["url_breakdown"] = {
                 **empty_breakdown,
                 "protocol": protocol_label,
@@ -690,6 +764,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             "Contains an '@' symbol in the domain section, which can disguise the real website.",
             "'@' Authority Trick",
             "Browsers ignore text before '@' in a URL's host section and connect to the domain after '@', making 'https://trusted.com@evil.com' go to evil.com.",
+            30,
         )
 
     # Rule: Detect non-standard ports.
@@ -700,6 +775,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             f"Uses a non-standard port (:{port}), which is uncommon for legitimate websites.",
             "Non-Standard Port",
             f"Most legitimate websites run on standard ports 80 or 443; port :{port} is unusual for public services.",
+            10,
         )
 
     # Rule: Detect multiple slashes inside the URL path or embedded http(s) redirects.
@@ -710,6 +786,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             "Contains unusual '//' sequences inside the URL path.",
             "Unusual Path Slashes",
             "Extra '//' sequences in the path can be used to obfuscate URL routing or mimic a separate URL.",
+            10,
         )
     if re.search(r"https?://", f"{parsed.path}?{parsed.query}", re.IGNORECASE):
         score += 15
@@ -718,6 +795,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             "Embeds another URL inside the path or query string (possible open redirect).",
             "Embedded Redirect URL",
             "Links containing another 'http://' or 'https://' inside the query/path may silently bounce you to a different site.",
+            15,
         )
 
     # Rule: Excessive percent-encoding often used to obfuscate URLs.
@@ -729,6 +807,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             f"Contains heavy percent-encoding ({encoded_count} encoded sequences) that may obscure the link.",
             "Heavy Percent-Encoding",
             "Many '%XX' hex codes can hide suspicious words or redirect destinations from casual inspection.",
+            10,
         )
 
     is_ip = False
@@ -747,6 +826,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
                 f"Uses a raw IP address ({hostname}) instead of a normal domain name.",
                 f"Raw {ip_version} Hostname",
                 "Legitimate banks and portals use registered domain names rather than raw IP addresses.",
+                35,
             )
         else:
             # Rule: Detect known URL shorteners.
@@ -756,6 +836,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
                     f"Uses a known URL shortener ({hostname}) that hides the final destination.",
                     "URL Shortener",
                     f"'{hostname}' masks the real website address until visited, which attackers exploit in SMS and QR scams.",
+                    35,
                 )
 
             # Rule: Detect punycode or non-ASCII homograph domains safely.
@@ -770,6 +851,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
                     "Uses a Punycode domain ('xn--') with invalid or malformed encoding.",
                     "Invalid Punycode Domain",
                     "This domain uses malformed internationalized 'xn--' encoding, which is suspicious and cannot decode cleanly.",
+                    30,
                 )
             elif has_punycode:
                 score += 30
@@ -777,6 +859,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
                     "Uses a Punycode domain ('xn--'), which can disguise look-alike characters.",
                     "Punycode Homograph Domain",
                     f"The 'xn--' label decodes to '{decoded_host}', which can mimic a trusted brand using visually similar characters.",
+                    30,
                 )
             elif has_unicode:
                 score += 30
@@ -785,6 +868,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
                     "Contains non-ASCII characters in the domain name (possible homograph attack).",
                     "Unicode Homograph Characters",
                     f"Non-ASCII characters in '{hostname}' (Punycode: {decoded_host}) can imitate familiar English letters.",
+                    30,
                 )
 
             # Rule: Detect suspicious subdomains using multi-level TLD awareness.
@@ -799,6 +883,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
                     f"Has too many subdomains ({len(non_www_subdomains)} subdomain levels), a common phishing tactic.",
                     "Excessive Subdomains",
                     f"Multiple subdomain levels ('{subdomain}') before the root domain ('{root_domain}') are often used to make a fake site look official.",
+                    20,
                 )
 
             if subdomain:
@@ -813,6 +898,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
                         f"Subdomain contains suspicious or brand-impersonating keyword(s): {', '.join(spoof_hits)}.",
                         "Suspicious Subdomain Keywords",
                         f"Keywords ({', '.join(spoof_hits)}) appear in the subdomain rather than the true root domain '{root_domain}'.",
+                        15,
                     )
 
             # Rule: Excessive hyphens in the hostname.
@@ -823,6 +909,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
                     "Domain name contains an unusually high number of hyphens.",
                     "Excessive Hyphens",
                     "Legitimate brand domains rarely string together four or more hyphens.",
+                    10,
                 )
     elif explicit_scheme not in DANGEROUS_SCHEMES:
         score += 20
@@ -830,6 +917,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             "URL does not contain a valid hostname.",
             "Missing Hostname",
             "No valid domain name or IP host could be extracted from this input.",
+            20,
         )
 
     # Rule: Detect suspicious words across hostname, path, and query.
@@ -843,6 +931,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
             f"Contains suspicious keyword(s) in URL: {', '.join(matched_words)}.",
             "Phishing Keywords in URL",
             f"Terms like {', '.join(matched_words)} frequently appear in credential-harvesting or fake reward links.",
+            word_score,
         )
 
     # Extract suspicious query parameter names (strictly omitting sensitive values).
@@ -867,6 +956,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
     }
 
     if include_details:
+        result["indicator_details"] = indicator_details
         result["url_breakdown"] = {
             "protocol": protocol_label,
             "hostname": hostname,
@@ -887,7 +977,7 @@ def analyze_url(url: str, include_details: bool = False) -> dict:
     return result
 
 
-def analyze_message(message: str) -> dict:
+def analyze_message(message: str, include_details: bool = False) -> dict:
     """
     Analyze a text/SMS/email/chat message for common scam and phishing patterns.
 
@@ -897,33 +987,51 @@ def analyze_message(message: str) -> dict:
     - detected_reasons (list of human-readable findings)
     - safety_tips (list of actionable recommendations)
     - analyzed_type ("message")
+    And when include_details=True, also includes:
+    - indicator_details (list of severity, score_contribution, and explanation)
     """
     if not isinstance(message, str):
-        return {
+        result = {
             "risk_score": 0,
             "risk_level": "Safe",
             "detected_reasons": ["Invalid input: message must be text."],
             "safety_tips": ["Provide a valid text message to analyze."],
             "analyzed_type": "message",
         }
+        if include_details:
+            result["indicator_details"] = []
+        return result
 
     cleaned_message = message.strip()
     if not cleaned_message:
-        return {
+        result = {
             "risk_score": 0,
             "risk_level": "Safe",
             "detected_reasons": [],
             "safety_tips": ["Please enter a non-empty message to analyze."],
             "analyzed_type": "message",
         }
+        if include_details:
+            result["indicator_details"] = []
+        return result
 
     safe_message = cleaned_message[:MAX_MESSAGE_LENGTH]
     score = 0
     reasons: list[str] = []
+    indicator_details: list[dict] = []
 
     if len(cleaned_message) > MAX_MESSAGE_LENGTH:
         score += 10
-        reasons.append("Message is unusually long and was truncated for safe analysis.")
+        reason_text = "Message is unusually long and was truncated for safe analysis."
+        reasons.append(reason_text)
+        indicator_details.append(
+            {
+                "indicator": "Excessive Message Length",
+                "severity": _score_to_severity(10),
+                "score_contribution": 10,
+                "explanation": reason_text,
+            }
+        )
 
     # Check each scam category rule (skipping excluded warning phrases).
     for rule in MESSAGE_RULES:
@@ -931,8 +1039,17 @@ def analyze_message(message: str) -> dict:
         if excludes and any(pattern.search(safe_message) for pattern in excludes):
             continue
         if any(pattern.search(safe_message) for pattern in rule["patterns"]):
-            score += rule["score"]
+            points = rule["score"]
+            score += points
             reasons.append(rule["reason"])
+            indicator_details.append(
+                {
+                    "indicator": rule["name"],
+                    "severity": _score_to_severity(points),
+                    "score_contribution": points,
+                    "explanation": rule["reason"],
+                }
+            )
 
     # Extract embedded URLs and shortened links (bounded to first 5 links).
     full_urls = FULL_URL_PATTERN.findall(safe_message)
@@ -955,23 +1072,45 @@ def analyze_message(message: str) -> dict:
     for link in extracted_links[:5]:
         link_result = analyze_url(link)
         link_reasons_text = " ".join(link_result["detected_reasons"]).lower()
+        safe_link_display = _redact_url_for_reason(link)
 
         if "url shortener" in link_reasons_text and not shortener_flagged:
             shortener_flagged = True
             score += 30
-            reasons.append(f"Message contains a suspicious shortened link ({link}).")
+            reason_text = f"Message contains a suspicious shortened link ({safe_link_display})."
+            reasons.append(reason_text)
+            indicator_details.append(
+                {
+                    "indicator": "Embedded Shortened Link",
+                    "severity": _score_to_severity(30),
+                    "score_contribution": 30,
+                    "explanation": reason_text,
+                }
+            )
         elif link_result["risk_score"] >= 30 and not risky_link_flagged:
             risky_link_flagged = True
             score += 25
-            reasons.append(
-                f"Message contains a suspicious embedded link ({link}) rated {link_result['risk_level']}."
+            reason_text = (
+                f"Message contains a suspicious embedded link ({safe_link_display}) rated {link_result['risk_level']}."
+            )
+            reasons.append(reason_text)
+            indicator_details.append(
+                {
+                    "indicator": "Suspicious Embedded URL",
+                    "severity": _score_to_severity(25),
+                    "score_contribution": 25,
+                    "explanation": reason_text,
+                }
             )
 
     final_score = min(score, 100)
-    return {
+    result = {
         "risk_score": final_score,
         "risk_level": _get_risk_level(final_score),
         "detected_reasons": reasons,
         "safety_tips": _build_message_safety_tips(final_score, reasons),
         "analyzed_type": "message",
     }
+    if include_details:
+        result["indicator_details"] = indicator_details
+    return result
