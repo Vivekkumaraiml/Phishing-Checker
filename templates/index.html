@@ -317,6 +317,68 @@
                     </article>
                 </div>
 
+                <!-- QR Code Scanner Card -->
+                <article id="qr-scanner" class="portal-card qr-card">
+                    <div class="card-top">
+                        <div class="card-icon-box icon-blue" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="3" width="7" height="7"></rect>
+                                <rect x="14" y="3" width="7" height="7"></rect>
+                                <rect x="3" y="14" width="7" height="7"></rect>
+                                <rect x="14" y="14" width="3" height="3"></rect>
+                                <line x1="21" y1="14" x2="21" y2="21"></line>
+                                <line x1="14" y1="21" x2="21" y2="21"></line>
+                            </svg>
+                        </div>
+                        <div>
+                            <h3>QR Code Image Scanner</h3>
+                            <p>Upload or drag-and-drop a QR code image (PNG, JPG, JPEG, WEBP, max 5 MB). Decoded locally in memory—extracted URLs are never visited.</p>
+                        </div>
+                    </div>
+
+                    <form id="qr-form" class="qr-form-grid" novalidate>
+                        <div id="qr-dropzone" class="qr-dropzone" tabindex="0" role="button" aria-label="Upload QR code image">
+                            <input
+                                type="file"
+                                id="qr-file-input"
+                                name="file"
+                                class="qr-file-input"
+                                accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+                            >
+                            <div class="qr-drop-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                    <polyline points="17 8 12 3 7 8"></polyline>
+                                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                                </svg>
+                            </div>
+                            <p class="qr-drop-title">Drag &amp; drop a QR image here, or <span>browse file</span></p>
+                            <small class="qr-drop-hint">Supports PNG, JPG, JPEG, WEBP up to 5 MB</small>
+                        </div>
+
+                        <div class="qr-side-panel">
+                            <div id="qr-preview-box" class="qr-preview-box hidden">
+                                <img id="qr-preview-img" class="qr-preview-img" alt="Selected QR code preview">
+                                <div class="qr-file-meta">
+                                    <div id="qr-file-name" class="qr-file-name"></div>
+                                    <div id="qr-file-size" class="qr-file-size"></div>
+                                </div>
+                            </div>
+                            <div id="qr-no-file-note" class="qr-no-file-note">
+                                No QR image selected yet. Choose an image to preview it safely before scanning.
+                            </div>
+
+                            <div class="form-actions">
+                                <button type="submit" id="analyze-qr-btn" class="btn btn-orange btn-submit">
+                                    <span class="btn-spinner spinner-dark" aria-hidden="true"></span>
+                                    <span class="btn-label">Scan QR Code</span>
+                                </button>
+                                <button type="button" id="clear-qr-btn" class="btn btn-outline">Clear</button>
+                            </div>
+                        </div>
+                    </form>
+                </article>
+
                 <!-- Results Panel -->
                 <section id="results-section" class="portal-card results-card" aria-labelledby="results-heading" aria-live="polite">
                     <div class="results-header">
@@ -384,6 +446,15 @@
 
                         <div id="safe-caveat-note" class="caveat-banner hidden">
                             <strong>Rule-Based Notice:</strong> No suspicious rules matched this input, which places it in the Safe (0–29) tier. However, rule-based checks cannot detect every threat—always verify the domain and sender independently.
+                        </div>
+
+                        <!-- Non-clickable Extracted QR Payload Box -->
+                        <div id="qr-extracted-box" class="qr-extracted-box hidden">
+                            <div class="qr-extracted-head">
+                                <strong>Extracted QR Payload (Plain Text Only — Not Clickable)</strong>
+                                <span id="qr-payload-type-pill" class="type-pill">URL</span>
+                            </div>
+                            <pre id="qr-extracted-text" class="qr-extracted-text"></pre>
                         </div>
 
                         <div class="result-columns">

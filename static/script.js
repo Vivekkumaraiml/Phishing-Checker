@@ -19,6 +19,17 @@ document.addEventListener("DOMContentLoaded", () => {
     const analyzeMessageBtn = document.getElementById("analyze-message-btn");
     const clearMessageBtn = document.getElementById("clear-message-btn");
 
+    const qrForm = document.getElementById("qr-form");
+    const qrDropzone = document.getElementById("qr-dropzone");
+    const qrFileInput = document.getElementById("qr-file-input");
+    const qrPreviewBox = document.getElementById("qr-preview-box");
+    const qrPreviewImg = document.getElementById("qr-preview-img");
+    const qrFileName = document.getElementById("qr-file-name");
+    const qrFileSize = document.getElementById("qr-file-size");
+    const qrNoFileNote = document.getElementById("qr-no-file-note");
+    const analyzeQrBtn = document.getElementById("analyze-qr-btn");
+    const clearQrBtn = document.getElementById("clear-qr-btn");
+
     const resetAllBtn = document.getElementById("reset-all-btn");
 
     // Results section elements
@@ -40,6 +51,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const urlBreakdownGrid = document.getElementById("url-breakdown-grid");
     const urlExplanationsWrap = document.getElementById("url-explanations-wrap");
     const urlExplanationsList = document.getElementById("url-explanations-list");
+    const qrExtractedBox = document.getElementById("qr-extracted-box");
+    const qrPayloadTypePill = document.getElementById("qr-payload-type-pill");
+    const qrExtractedText = document.getElementById("qr-extracted-text");
+
+    let selectedQrFile = null;
+    let previewObjectUrl = null;
 
     // Scan history elements
     const historyList = document.getElementById("history-list");
@@ -99,11 +116,94 @@ document.addEventListener("DOMContentLoaded", () => {
         messageInput.focus();
     });
 
+    function clearQrSelection() {
+        selectedQrFile = null;
+        if (qrFileInput) {
+            qrFileInput.value = "";
+        }
+        if (previewObjectUrl) {
+            URL.revokeObjectURL(previewObjectUrl);
+            previewObjectUrl = null;
+        }
+        if (qrPreviewImg) {
+            qrPreviewImg.removeAttribute("src");
+        }
+        qrPreviewBox?.classList.add("hidden");
+        qrNoFileNote?.classList.remove("hidden");
+    }
+
+    function setSelectedQrFile(file) {
+        if (!file) {
+            clearQrSelection();
+            return;
+        }
+        hideError();
+        if (file.size > 5 * 1024 * 1024) {
+            clearQrSelection();
+            showError("QR image exceeds the 5 MB upload limit.");
+            return;
+        }
+        selectedQrFile = file;
+        if (previewObjectUrl) {
+            URL.revokeObjectURL(previewObjectUrl);
+        }
+        previewObjectUrl = URL.createObjectURL(file);
+        if (qrPreviewImg) {
+            qrPreviewImg.src = previewObjectUrl;
+        }
+        if (qrFileName) {
+            qrFileName.textContent = file.name;
+        }
+        if (qrFileSize) {
+            const kb = (file.size / 1024).toFixed(1);
+            qrFileSize.textContent = `${kb} KB`;
+        }
+        qrNoFileNote?.classList.add("hidden");
+        qrPreviewBox?.classList.remove("hidden");
+    }
+
+    if (qrFileInput) {
+        qrFileInput.addEventListener("change", () => {
+            const file = qrFileInput.files && qrFileInput.files[0];
+            if (file) {
+                setSelectedQrFile(file);
+            }
+        });
+    }
+
+    if (qrDropzone) {
+        ["dragenter", "dragover"].forEach((evt) => {
+            qrDropzone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                qrDropzone.classList.add("is-dragover");
+            });
+        });
+        ["dragleave", "drop"].forEach((evt) => {
+            qrDropzone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                qrDropzone.classList.remove("is-dragover");
+            });
+        });
+        qrDropzone.addEventListener("drop", (e) => {
+            const file = e.dataTransfer?.files && e.dataTransfer.files[0];
+            if (file) {
+                setSelectedQrFile(file);
+            }
+        });
+    }
+
+    clearQrBtn?.addEventListener("click", () => {
+        clearQrSelection();
+        hideError();
+    });
+
     resetAllBtn.addEventListener("click", () => {
         urlInput.value = "";
         messageInput.value = "";
+        clearQrSelection();
         hideError();
         renderUrlBreakdown(null);
+        renderQrExtracted(null);
         loadingState.classList.add("hidden");
         resultContent.classList.add("hidden");
         emptyState.classList.remove("hidden");
@@ -157,6 +257,52 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     });
 
+    qrForm?.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!selectedQrFile) {
+            showError("Please upload or drop a QR code image before clicking Scan QR Code.");
+            resultsSection?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append("file", selectedQrFile);
+
+        hideError();
+        setLoading(true, analyzeQrBtn);
+
+        try {
+            const response = await fetch("/api/check-qr", {
+                method: "POST",
+                body: formData,
+            });
+            const data = await response.json().catch(() => null);
+
+            if (!response.ok) {
+                const apiError =
+                    data && typeof data.error === "string"
+                        ? data.error
+                        : `Server returned an unexpected error (${response.status}).`;
+                showError(apiError);
+                return;
+            }
+
+            if (!data || typeof data.risk_score !== "number") {
+                showError("Received an invalid response format from the server.");
+                return;
+            }
+
+            renderResult(data);
+            saveHistoryEntry(data, data.extracted_payload || "");
+            renderHistory();
+            resultsSection?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        } catch (error) {
+            showError("Could not reach the Flask server. Make sure the backend is running.");
+        } finally {
+            setLoading(false, analyzeQrBtn);
+        }
+    });
+
     /**
      * Send a scan request to the Flask backend API and display results safely.
      */
@@ -203,14 +349,17 @@ document.addEventListener("DOMContentLoaded", () => {
     function setLoading(isLoading, activeButton) {
         analyzeUrlBtn.disabled = isLoading;
         analyzeMessageBtn.disabled = isLoading;
+        if (analyzeQrBtn) {
+            analyzeQrBtn.disabled = isLoading;
+        }
 
         if (isLoading) {
-            activeButton.classList.add("is-loading");
+            activeButton?.classList.add("is-loading");
             emptyState.classList.add("hidden");
             resultContent.classList.add("hidden");
             loadingState.classList.remove("hidden");
         } else {
-            activeButton.classList.remove("is-loading");
+            activeButton?.classList.remove("is-loading");
             loadingState.classList.add("hidden");
         }
     }
@@ -278,10 +427,29 @@ document.addEventListener("DOMContentLoaded", () => {
             safetyTipsList.appendChild(li);
         });
 
+        renderQrExtracted(result);
         renderUrlBreakdown(result.url_breakdown);
 
         emptyState.classList.add("hidden");
         resultContent.classList.remove("hidden");
+    }
+
+    function renderQrExtracted(result) {
+        if (!qrExtractedBox || !qrExtractedText) {
+            return;
+        }
+        if (!result || result.source !== "qr" || !result.extracted_payload) {
+            qrExtractedBox.classList.add("hidden");
+            qrExtractedText.textContent = "";
+            return;
+        }
+        if (qrPayloadTypePill) {
+            qrPayloadTypePill.textContent =
+                result.qr_payload_type === "url" ? "Extracted URL" : "Extracted Text";
+        }
+        // Strictly render as plain non-clickable text.
+        qrExtractedText.textContent = String(result.extracted_payload);
+        qrExtractedBox.classList.remove("hidden");
     }
 
     function renderUrlBreakdown(breakdown) {
@@ -374,6 +542,9 @@ document.addEventListener("DOMContentLoaded", () => {
      * and raw message text are NEVER stored in localStorage.
      */
     function buildPrivacySafeLabel(result, originalInput) {
+        if (result.source === "qr" && result.qr_payload_type === "text") {
+            return "QR text scan (content omitted)";
+        }
         if (result.analyzed_type === "message") {
             return `Message scan (${originalInput.length} chars, content omitted)`;
         }
@@ -383,9 +554,10 @@ document.addEventListener("DOMContentLoaded", () => {
             const parsed = new URL(hasScheme ? originalInput : `http://${originalInput}`);
             const safePath = parsed.pathname && parsed.pathname !== "/" ? parsed.pathname : "";
             const queryMarker = parsed.search ? "?[redacted]" : "";
-            return `${parsed.hostname}${safePath}${queryMarker}` || "URL scan";
+            const prefix = result.source === "qr" ? "QR: " : "";
+            return `${prefix}${parsed.hostname}${safePath}${queryMarker}` || "URL scan";
         } catch (err) {
-            return "URL scan (malformed input)";
+            return result.source === "qr" ? "QR URL scan" : "URL scan (malformed input)";
         }
     }
 

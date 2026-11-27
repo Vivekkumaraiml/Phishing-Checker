@@ -3,9 +3,18 @@
 from flask import Flask, jsonify, render_template, request
 
 from backend.detector import analyze_message, analyze_url
+from backend.qr_scanner import MAX_QR_FILE_BYTES, QRScanError, scan_qr_image
 
 # Create the Flask application instance
 app = Flask(__name__)
+# Guard request body size just above the 5 MB QR upload limit so >5 MB returns a clean 400/413 JSON error.
+app.config["MAX_CONTENT_LENGTH"] = 6 * 1024 * 1024
+
+
+@app.errorhandler(413)
+def handle_request_too_large(_error):
+    """Return a clean JSON error if a request exceeds MAX_CONTENT_LENGTH."""
+    return jsonify({"error": "Uploaded file exceeds the 5 MB size limit."}), 400
 
 
 def _extract_validated_text_field(field_name: str):
@@ -80,6 +89,29 @@ def check_message():
         return error_response
 
     result = analyze_message(message_value)
+    return jsonify(result), 200
+
+
+@app.route("/api/check-qr", methods=["POST"])
+def check_qr():
+    """Decode an uploaded QR code image in memory and analyze its URL or text payload."""
+    if "file" not in request.files:
+        return jsonify({"error": "Missing required file upload field: 'file'."}), 400
+
+    uploaded_file = request.files["file"]
+    if not uploaded_file or not uploaded_file.filename:
+        return jsonify({"error": "Please select a PNG, JPG, JPEG, or WEBP QR image."}), 400
+
+    # Read up to 1 byte past MAX_QR_FILE_BYTES so oversized payloads fail cleanly with 400.
+    file_bytes = uploaded_file.read(MAX_QR_FILE_BYTES + 1)
+    if len(file_bytes) > MAX_QR_FILE_BYTES:
+        return jsonify({"error": "Uploaded file exceeds the 5 MB size limit."}), 400
+
+    try:
+        result = scan_qr_image(file_bytes, filename=uploaded_file.filename)
+    except QRScanError as exc:
+        return jsonify({"error": str(exc)}), 400
+
     return jsonify(result), 200
 
 
