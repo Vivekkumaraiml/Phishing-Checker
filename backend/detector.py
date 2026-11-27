@@ -95,22 +95,30 @@ BARE_SHORTENER_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-# Pre-compiled message scam patterns grouped by scam category.
+# Pre-compiled message scam patterns grouped by scam category (English, Hinglish & Hindi).
 MESSAGE_RULES = (
     {
-        "name": "Fake KYC update scam",
+        "name": "Fake KYC or bank account scam",
         "score": 30,
-        "reason": "Message mentions urgent KYC, PAN, Aadhaar, or account verification/suspension.",
+        "reason": "Message mentions urgent KYC, PAN, Aadhaar, or bank account verification/suspension.",
         "patterns": (
             re.compile(r"\b(?:re-?kyc|kyc|know your customer)\b", re.IGNORECASE),
             re.compile(
-                r"\b(?:pan\s*card|aadhaar|aadhar)\b.{0,40}\b(?:update|verify|link|suspend|block)\b",
+                r"\b(?:pan\s*card|aadhaar|aadhar)\b.{0,40}\b(?:update|verify|link|suspend|block|kare|karo)\b",
                 re.IGNORECASE,
             ),
             re.compile(
-                r"\b(?:account|card|wallet|sim)\b.{0,35}\b(?:blocked|suspended|frozen|deactivated|closed)\b",
+                r"\b(?:account|card|wallet|sim|khata|bank\s+khata)\b.{0,35}\b(?:blocked|suspended|frozen|deactivated|closed|band|block\s+ho)\b",
                 re.IGNORECASE,
             ),
+            re.compile(
+                r"\b(?:kyc|pan|aadhaar?)\b.{0,35}\b(?:update\s*kar[eo]?|karein|karwaye|band|pending|expire)\b",
+                re.IGNORECASE,
+            ),
+            # Devanagari Hindi patterns (avoid \b around combining vowel signs)
+            re.compile(r"केवाईसी"),
+            re.compile(r"(?:बैंक\s*)?(?:खाता|अकाउंट).{0,25}(?:बंद|ब्लॉक|निलंबित|फ्रीज)"),
+            re.compile(r"(?:पैन\s*कार्ड|आधार).{0,30}(?:अपडेट|लिंक|सत्यापित|वेरीफाई|बंद)"),
         ),
     },
     {
@@ -124,6 +132,17 @@ MESSAGE_RULES = (
                 re.IGNORECASE,
             ),
             re.compile(r"\bclaim\s+your\s+(?:prize|reward|winnings|bonus)\b", re.IGNORECASE),
+            re.compile(
+                r"\b(?:lottery|inam|inaam|prize|cashback)\b.{0,35}\b(?:jeet[aei]?|mila|nikla|claim|winner)\b",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                r"\b(?:badhai\s*ho|mubarak)\b.{0,45}\b(?:jeet|inam|inaam|prize|lakh|crore)\b",
+                re.IGNORECASE,
+            ),
+            # Devanagari Hindi
+            re.compile(r"(?:लॉटरी|इनाम|पुरस्कार|कैशबैक).{0,40}(?:जीता|जीते|मिला|निकला|क्लेम)"),
+            re.compile(r"बधाई\s*हो.{0,45}(?:जीता|जीते|इनाम|लॉटरी|लाख|करोड़)"),
         ),
     },
     {
@@ -143,6 +162,17 @@ MESSAGE_RULES = (
                 r"\b(?:registration\s+fee|joining\s+fee|training\s+fee|security\s+deposit)\b",
                 re.IGNORECASE,
             ),
+            re.compile(
+                r"\b(?:ghar\s+baithe|online\s+kaam|online\s+task|part[- ]time\s+job)\b.{0,45}\b(?:kama[oy]e?n?|kamai|earn|rupaye|rs\.?\s*\d+|daily|mahine)\b",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                r"\b(?:naukri|job)\b.{0,35}\b(?:registration\s*fee|joining\s*fee|paise\s*jama|bina\s+interview)\b",
+                re.IGNORECASE,
+            ),
+            # Devanagari Hindi
+            re.compile(r"घर\s*बैठे.{0,40}(?:कमाएं|कमायें|कमाओ|कमाई|रुपये|हजार|लाख)"),
+            re.compile(r"(?:पार्ट\s*टाइम\s*जॉब|नौकरी|ऑनलाइन\s*काम).{0,40}(?:कमाएं|फीस|रजिस्ट्रेशन|गारंटी)"),
         ),
     },
     {
@@ -151,10 +181,29 @@ MESSAGE_RULES = (
         "reason": "Message mimics a courier/parcel alert asking for customs fees, address updates, or redelivery.",
         "patterns": (
             re.compile(
-                r"\b(?:parcel|package|courier|shipment|delivery)\b.{0,45}\b(?:held|stopped|failed|undelivered|customs|fee|charge|reschedule|incomplete\s+address)\b",
+                r"\b(?:parcel|package|courier|shipment|delivery)\b.{0,45}\b(?:held|stopped|failed|undelivered|customs|fee|charge|reschedule|incomplete\s+address|ruka|at[ak]a|wapas|cancel)\b",
                 re.IGNORECASE,
             ),
             re.compile(r"\bcustoms\s+(?:clearance\s+)?fee\b", re.IGNORECASE),
+            # Devanagari Hindi
+            re.compile(r"(?:पार्सल|कूरियर|पैकेज|डिलीवरी).{0,45}(?:रुका|अटका|कस्टम|शुल्क|फीस|पता\s*(?:अपडेट|गलत)|वापस|रद्द)"),
+        ),
+    },
+    {
+        "name": "Electricity disconnection scam",
+        "score": 30,
+        "reason": "Message threatens electricity/power disconnection or demands urgent meter/bill verification.",
+        "patterns": (
+            re.compile(
+                r"\b(?:electricity|power|meter)\b.{0,45}\b(?:disconnect|disconnected|cut\s*off|suspended|bill\s*(?:overdue|unpaid|update))\b",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                r"\b(?:bijli|electricity|light|meter)\b.{0,45}\b(?:kat\s*jayeg[ia]|kaat\s*di\s*jayegi|band\s*ho\s*jayeg[ia]|disconnect|bill\s*(?:update|pending|baki|jama))\b",
+                re.IGNORECASE,
+            ),
+            # Devanagari Hindi
+            re.compile(r"(?:बिजली|लाइट|मीटर).{0,45}(?:कट\s*जाएगी|काट\s*दी\s*जाएगी|कनेक्शन\s*(?:काट|बंद)|बिल\s*(?:अपडेट|बकाया|जमा))"),
         ),
     },
     {
@@ -170,14 +219,30 @@ MESSAGE_RULES = (
                 r"\b(?:pay\s+now|pay\s+.{0,20}fee|overdue|penalty|legal\s+action|arrest\s+warrant|processing\s+fee|gift\s+card)\b",
                 re.IGNORECASE,
             ),
+            re.compile(
+                r"\b(?:turant|abhi|jaldi|aaj\s+hi|fauran)\b.{0,40}\b(?:pay|bhugtan|paise\s*bhej|transfer|update|jama|link)\b",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                r"\b(?:aaj\s+last\s+date|aakhri\s+mauka|jurmana|kanooni\s+karwai)\b",
+                re.IGNORECASE,
+            ),
+            # Devanagari Hindi
+            re.compile(r"(?:तुरंत|अभी|फौरन|आज\s*ही).{0,40}(?:भुगतान|पे\s*करें|पैसे\s*भेजें|जमा\s*करें|अपडेट\s*करें)"),
+            re.compile(r"(?:अंतिम\s*चेतावनी|कानूनी\s*कार्रवाई|जुर्माना)"),
         ),
     },
     {
         "name": "OTP or password request",
         "score": 30,
         "reason": "Message asks to share, send, or enter an OTP, password, PIN, or CVV.",
+        "exclude_patterns": (
+            re.compile(r"\b(?:never|do\s+not|don't)\s+share\b", re.IGNORECASE),
+            re.compile(r"\b(?:mat|na|nahi)\s+(?:batay[eo]n?|batao|bhej[eo]n?|share|daal[eo]n?)\b", re.IGNORECASE),
+            re.compile(r"\b(?:share|sajha|bhej[eo]?|batay[eo]?)\s+(?:mat|na|nahi)\b", re.IGNORECASE),
+            re.compile(r"(?:साझा\s*न|शेयर\s*न|मत\s*बता|न\s*बता|किसी\s*को\s*न|किसी\s*के\s*साथ\s*न)"),
+        ),
         "patterns": (
-            # Avoid matching legitimate warnings such as "never share your OTP".
             re.compile(
                 r"(?<!never\s)(?<!do not\s)(?<!don't\s)\b(?:share|send|provide|tell|give|enter|confirm|verify)\b.{0,25}\b(?:otp|one[- ]time\s+password|password|pin|cvv|passcode)\b",
                 re.IGNORECASE,
@@ -186,6 +251,17 @@ MESSAGE_RULES = (
                 r"\b(?:otp|one[- ]time\s+password|password|cvv|passcode)\b.{0,25}\b(?:required|expire|expiring|immediately)\b",
                 re.IGNORECASE,
             ),
+            re.compile(
+                r"\b(?:otp|pin|cvv|password|passcode)\b.{0,30}\b(?:bata[oy]e?n?|bhej[eo]?|share\s*kar[eo]?|daal[eo]?|likh[eo]?|de\s*d[eo]?)\b",
+                re.IGNORECASE,
+            ),
+            re.compile(
+                r"\b(?:bata[oy]e?n?|bhej[eo]?|share\s*kar[eo]?|daal[eo]?)\b.{0,25}\b(?:otp|pin|cvv|password|passcode)\b",
+                re.IGNORECASE,
+            ),
+            # Devanagari Hindi
+            re.compile(r"(?:ओटीपी|पासवर्ड|पिन|सीवीवी).{0,35}(?:बताएं|बताओ|भेजें|भेजो|साझा\s*करें|शेयर\s*करें|डालें|लिखें|दें)"),
+            re.compile(r"(?:अपना|आपका).{0,15}(?:ओटीपी|पासवर्ड|पिन|सीवीवी).{0,25}(?:तुरंत|अभी)"),
         ),
     },
 )
@@ -513,8 +589,11 @@ def analyze_message(message: str) -> dict:
         score += 10
         reasons.append("Message is unusually long and was truncated for safe analysis.")
 
-    # Check each scam category rule.
+    # Check each scam category rule (skipping excluded warning phrases).
     for rule in MESSAGE_RULES:
+        excludes = rule.get("exclude_patterns", ())
+        if excludes and any(pattern.search(safe_message) for pattern in excludes):
+            continue
         if any(pattern.search(safe_message) for pattern in rule["patterns"]):
             score += rule["score"]
             reasons.append(rule["reason"])

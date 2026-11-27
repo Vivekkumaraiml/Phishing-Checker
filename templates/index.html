@@ -6,204 +6,325 @@
     <title>PhishGuard | SW-16: Phishing Link &amp; Scam Message Checker</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
-    <div class="bg-glow bg-glow-blue" aria-hidden="true"></div>
-    <div class="bg-glow bg-glow-purple" aria-hidden="true"></div>
+<body id="home">
+    <!-- Top Government-Style Utility Strip -->
+    <div class="utility-bar">
+        <div class="portal-container utility-inner">
+            <div class="utility-left">
+                <svg class="utility-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
+                <span>SW-16: Phishing Link &amp; Scam Message Checker</span>
+                <a href="#main-content" class="skip-link">Skip to main content</a>
+            </div>
+            <div class="utility-right">
+                <span class="utility-pill">Rule-Based Static Analysis</span>
+                <span class="utility-sep" aria-hidden="true">|</span>
+                <span>Links Are Never Visited or Fetched</span>
+            </div>
+        </div>
+    </div>
 
-    <div class="app-shell">
-        <!-- Top Navigation / Brand Header -->
-        <header class="topbar">
-            <div class="brand">
-                <div class="brand-icon" aria-hidden="true">
+    <!-- Sticky White Header & Navigation Bar -->
+    <header class="site-header">
+        <div class="portal-container header-top-row">
+            <a href="#home" class="brand-lockup">
+                <div class="brand-emblem" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
                         <path d="M9 12l2 2 4-4"></path>
                     </svg>
                 </div>
                 <div>
-                    <div class="brand-title-row">
-                        <h1>PhishGuard</h1>
-                        <span class="badge-tag">SW-16: Phishing Link &amp; Scam Message Checker</span>
+                    <div class="brand-title">PhishGuard</div>
+                    <div class="brand-subtitle">Rule-Based Phishing &amp; Scam Protection</div>
+                </div>
+            </a>
+
+            <div class="header-cta-group">
+                <a href="#scan-history" class="btn-outline-header">Scan History</a>
+                <a href="#url-scanner" class="btn-orange-header">Scan URL</a>
+                <button type="button" id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Toggle navigation menu" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                        <line x1="3" y1="12" x2="21" y2="12"></line>
+                        <line x1="3" y1="18" x2="21" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <nav id="primary-nav" class="primary-nav" aria-label="Main navigation">
+            <div class="portal-container nav-inner">
+                <a href="#home" class="nav-link is-active" data-nav-link="home">Home</a>
+                <a href="#url-scanner" class="nav-link" data-nav-link="url-scanner">URL Scanner</a>
+                <a href="#message-scanner" class="nav-link" data-nav-link="message-scanner">Message Scanner</a>
+                <a href="#scan-history" class="nav-link" data-nav-link="scan-history">Scan History</a>
+                <a href="#about-phishguard" class="nav-link" data-nav-link="about-phishguard">About</a>
+            </div>
+        </nav>
+    </header>
+
+    <main id="main-content">
+        <!-- Full-Width Deep Forest Green Hero Section -->
+        <section class="hero-band">
+            <div class="portal-container hero-grid">
+                <div class="hero-copy">
+                    <div class="hero-badge">
+                        <span class="hero-badge-dot" aria-hidden="true"></span>
+                        <span>Rule-Based Cyber Safety Portal &bull; Static Verification</span>
                     </div>
-                    <p class="brand-subtitle">Phishing Link &amp; Scam Message Checker</p>
+                    <h1>Stay One Step Ahead of Online Scams</h1>
+                    <p class="hero-desc">
+                        Check suspicious links and messages before you trust them. PhishGuard inspects URLs and text locally using transparent security rules without opening any link.
+                    </p>
+                    <div class="hero-actions">
+                        <a href="#url-scanner" id="hero-url-btn" class="btn btn-orange btn-lg">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <circle cx="11" cy="11" r="8"></circle>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            </svg>
+                            <span>Scan a URL</span>
+                        </a>
+                        <a href="#message-scanner" id="hero-msg-btn" class="btn btn-hero-light btn-lg">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                            </svg>
+                            <span>Check a Message</span>
+                        </a>
+                    </div>
                 </div>
-            </div>
 
-            <div class="status-pill" title="Static rule-based engine running locally">
-                <span class="status-dot" aria-hidden="true"></span>
-                <span>Static Analyzer Ready</span>
-            </div>
-        </header>
-
-        <!-- Visible Safety Disclaimer Banner -->
-        <section class="disclaimer-banner" role="note" aria-label="Rule-based checker disclaimer">
-            <svg class="disclaimer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="8" x2="12" y2="12"></line>
-                <line x1="12" y1="16" x2="12.01" y2="16"></line>
-            </svg>
-            <p>
-                <strong>Rule-Based Security Check:</strong> PhishGuard analyzes links and messages locally using static heuristic rules without opening URLs. A <strong>Safe (0–29)</strong> score means no obvious red flags matched—it does <strong>not</strong> guarantee a link or message is 100% safe.
-            </p>
-        </section>
-
-        <!-- Dashboard Overview Cards -->
-        <section class="overview-grid" aria-label="Dashboard overview">
-            <article class="overview-card">
-                <div class="overview-icon icon-blue" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
-                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
-                    </svg>
-                </div>
-                <div>
-                    <h2>URL Link Scanner</h2>
-                    <p>Inspects HTTPS usage, raw IP hostnames, URL shorteners, Punycode look-alikes, subdomains, and phishing keywords.</p>
-                </div>
-            </article>
-
-            <article class="overview-card">
-                <div class="overview-icon icon-purple" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                    </svg>
-                </div>
-                <div>
-                    <h2>Scam Message Scanner</h2>
-                    <p>Detects fake KYC alerts, lottery scams, fake jobs, parcel fees, urgent payment pressure, OTP traps, and hidden links.</p>
-                </div>
-            </article>
-
-            <article class="overview-card">
-                <div class="overview-icon icon-teal" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                    </svg>
-                </div>
-                <div>
-                    <h2>Zero-Visit Privacy</h2>
-                    <p>Submitted links are never visited or downloaded, and scan history never stores raw message text, OTPs, or passwords.</p>
-                </div>
-            </article>
-        </section>
-
-        <!-- Main Workspace Grid -->
-        <main class="main-grid">
-            <!-- Left Column: Scanners -->
-            <div class="scanners-column">
-                <!-- URL Scanner Card -->
-                <section class="card scanner-card" aria-labelledby="url-scanner-heading">
-                    <div class="card-header">
-                        <div class="card-title-group">
-                            <span class="card-icon icon-blue" aria-hidden="true">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <circle cx="11" cy="11" r="8"></circle>
-                                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                <!-- Clean Security-Themed Visual Card on Right -->
+                <div class="hero-visual" aria-label="Risk scoring tiers overview">
+                    <div class="hero-visual-card">
+                        <div class="hero-visual-top">
+                            <div class="hero-shield-ring" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                    <path d="M9 12l2 2 4-4"></path>
                                 </svg>
-                            </span>
+                            </div>
                             <div>
-                                <h2 id="url-scanner-heading">URL Scanner</h2>
-                                <p class="card-desc">Paste any website link to check for phishing signs before clicking.</p>
+                                <div class="hero-visual-title">Rule-Based Risk Index</div>
+                                <div class="hero-visual-sub">Static lexical &amp; scam pattern scoring (0–100)</div>
                             </div>
                         </div>
-                    </div>
 
-                    <form id="url-form" novalidate>
-                        <label for="url-input" class="input-label">Website URL</label>
-                        <div class="input-row">
+                        <div class="hero-tier-grid">
+                            <div class="hero-tier-box tier-box-safe">
+                                <span class="tier-score">0–29</span>
+                                <span class="tier-name">Safe</span>
+                                <span class="tier-note">No known rules matched</span>
+                            </div>
+                            <div class="hero-tier-box tier-box-warn">
+                                <span class="tier-score">30–59</span>
+                                <span class="tier-name">Suspicious</span>
+                                <span class="tier-note">Verify sender carefully</span>
+                            </div>
+                            <div class="hero-tier-box tier-box-danger">
+                                <span class="tier-score">60–100</span>
+                                <span class="tier-name">Dangerous</span>
+                                <span class="tier-note">Strong scam indicators</span>
+                            </div>
+                        </div>
+
+                        <div class="hero-visual-foot">
+                            Zero-visit protection: submitted links are never opened, fetched, or executed.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- GSCC-Style Floating Quick-Action Bar -->
+        <section class="quick-bar-wrap" aria-label="Quick portal navigation">
+            <div class="portal-container">
+                <div class="quick-bar">
+                    <a href="#url-scanner" class="quick-item is-featured">
+                        <span class="quick-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                            </svg>
+                        </span>
+                        <span>
+                            <strong>Scan a URL</strong>
+                            <small>Inspect suspicious links</small>
+                        </span>
+                    </a>
+
+                    <a href="#message-scanner" class="quick-item">
+                        <span class="quick-icon quick-green" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                            </svg>
+                        </span>
+                        <span>
+                            <strong>Message Parser</strong>
+                            <small>Check SMS &amp; chat lures</small>
+                        </span>
+                    </a>
+
+                    <a href="#how-it-works" class="quick-item">
+                        <span class="quick-icon quick-orange" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <path d="M12 16v-4"></path>
+                                <path d="M12 8h.01"></path>
+                            </svg>
+                        </span>
+                        <span>
+                            <strong>How It Works</strong>
+                            <small>3-step rule inspection</small>
+                        </span>
+                    </a>
+
+                    <a href="#security-tips" class="quick-item">
+                        <span class="quick-icon quick-blue" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            </svg>
+                        </span>
+                        <span>
+                            <strong>Security Tips</strong>
+                            <small>Protect OTPs &amp; logins</small>
+                        </span>
+                    </a>
+
+                    <a href="#scan-history" class="quick-item">
+                        <span class="quick-icon quick-teal" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <polyline points="12 6 12 12 16 14"></polyline>
+                            </svg>
+                        </span>
+                        <span>
+                            <strong>Scan History</strong>
+                            <small>Local browser triage</small>
+                        </span>
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <!-- GSCC-Style Notice Strip -->
+        <div class="notice-strip" role="note" aria-label="Rule-based safety notice">
+            <div class="portal-container notice-inner">
+                <span class="notice-badge">SAFETY NOTICE</span>
+                <p>
+                    Results are generated by deterministic rule-based heuristics (not AI or external threat feeds). A <strong>Safe (0–29)</strong> result means no known suspicious rule matched and is <strong>not</strong> a 100% safety guarantee.
+                </p>
+            </div>
+        </div>
+
+        <!-- Scanners Section: Two Large Side-by-Side White Cards -->
+        <section class="portal-section" aria-label="Phishing and scam scanners">
+            <div class="portal-container">
+                <div class="section-header">
+                    <span class="section-eyebrow">THREAT INSPECTION TOOLS</span>
+                    <h2>Verify Suspicious Links &amp; Messages</h2>
+                    <p>Run instant static checks on website URLs or pasted text messages before clicking or replying.</p>
+                </div>
+
+                <div class="scanners-grid">
+                    <!-- URL & Domain Scanner Card -->
+                    <article id="url-scanner" class="portal-card scanner-card">
+                        <div class="card-top">
+                            <div class="card-icon-box icon-green" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                                </svg>
+                            </div>
+                            <div>
+                                <h3>URL &amp; Domain Scanner</h3>
+                                <p>Checks HTTP vs HTTPS, raw IP addresses, URL shorteners, Punycode domains, subdomains, and phishing keywords.</p>
+                            </div>
+                        </div>
+
+                        <form id="url-form" class="scanner-form" novalidate>
+                            <label for="url-input" class="field-label">Website URL to Inspect</label>
                             <input
                                 type="text"
                                 id="url-input"
                                 name="url"
-                                class="text-input"
-                                placeholder="e.g. https://www.example.com or http://192.168.1.10/login"
+                                class="portal-input"
+                                placeholder="e.g. https://www.example.com or http://192.168.1.50/login/verify"
                                 autocomplete="off"
                                 spellcheck="false"
                             >
-                        </div>
 
-                        <div class="examples-bar">
-                            <span class="examples-label">Try an example:</span>
-                            <button type="button" class="chip-btn" data-url-example="https://www.python.org/downloads/">Safe-looking Link</button>
-                            <button type="button" class="chip-btn" data-url-example="https://bit.ly/3xYzAbC">Shortened Link</button>
-                            <button type="button" class="chip-btn" data-url-example="http://192.168.1.50/login/verify?update=account">Phishing IP Link</button>
-                        </div>
+                            <div class="examples-row">
+                                <span class="examples-title">Try sample URLs:</span>
+                                <button type="button" class="sample-btn" data-url-example="https://www.python.org/downloads/">Safe-looking Link</button>
+                                <button type="button" class="sample-btn" data-url-example="https://bit.ly/3xYzAbC">Shortened Link</button>
+                                <button type="button" class="sample-btn" data-url-example="http://192.168.1.50/login/verify?update=account">Phishing IP Link</button>
+                                <button type="button" class="sample-btn" data-url-example="https://google.com@xn--pple-43d.com/login">Punycode / @ Link</button>
+                            </div>
 
-                        <div class="action-row">
-                            <button type="submit" id="analyze-url-btn" class="btn btn-primary">
-                                <span class="btn-spinner" aria-hidden="true"></span>
-                                <span class="btn-label">Analyze URL</span>
-                            </button>
-                            <button type="button" id="clear-url-btn" class="btn btn-secondary">Clear</button>
-                        </div>
-                    </form>
-                </section>
+                            <div class="form-actions">
+                                <button type="submit" id="analyze-url-btn" class="btn btn-orange btn-submit">
+                                    <span class="btn-spinner spinner-dark" aria-hidden="true"></span>
+                                    <span class="btn-label">Scan URL</span>
+                                </button>
+                                <button type="button" id="clear-url-btn" class="btn btn-outline">Clear</button>
+                            </div>
+                        </form>
+                    </article>
 
-                <!-- Message Scanner Card -->
-                <section class="card scanner-card" aria-labelledby="message-scanner-heading">
-                    <div class="card-header">
-                        <div class="card-title-group">
-                            <span class="card-icon icon-purple" aria-hidden="true">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                                    <polyline points="14 2 14 8 20 8"></polyline>
-                                    <line x1="16" y1="13" x2="8" y2="13"></line>
-                                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                    <!-- Message & SMS Scanner Card -->
+                    <article id="message-scanner" class="portal-card scanner-card">
+                        <div class="card-top">
+                            <div class="card-icon-box icon-orange" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
                                 </svg>
-                            </span>
+                            </div>
                             <div>
-                                <h2 id="message-scanner-heading">Scam Message Scanner</h2>
-                                <p class="card-desc">Paste an SMS, WhatsApp message, or email text to scan for scam patterns.</p>
+                                <h3>Message &amp; SMS Scanner</h3>
+                                <p>Detects fake KYC alerts, lottery prizes, fake job offers, parcel customs lures, urgent payment demands, and OTP traps.</p>
                             </div>
                         </div>
-                    </div>
 
-                    <form id="message-form" novalidate>
-                        <label for="message-input" class="input-label">Suspicious Message</label>
-                        <textarea
-                            id="message-input"
-                            name="message"
-                            class="textarea-input"
-                            rows="5"
-                            placeholder="Paste an SMS, email, or chat message here..."
-                        ></textarea>
+                        <form id="message-form" class="scanner-form" novalidate>
+                            <label for="message-input" class="field-label">Paste Suspicious SMS, Email, or Chat Message</label>
+                            <textarea
+                                id="message-input"
+                                name="message"
+                                class="portal-textarea"
+                                rows="5"
+                                placeholder="Paste the full message text here to check for common scam patterns..."
+                            ></textarea>
 
-                        <div class="examples-bar">
-                            <span class="examples-label">Try an example:</span>
-                            <button type="button" class="chip-btn" data-message-example="Hey, are we still meeting at 5 PM near the library?">Normal Message</button>
-                            <button type="button" class="chip-btn" data-message-example="URGENT: Your bank KYC has expired! Update within 24 hours or your account will be blocked: https://bit.ly/kyc-update">Fake KYC Scam</button>
-                            <button type="button" class="chip-btn" data-message-example="Your parcel is held due to incomplete address. Pay customs fee urgently at bit.ly/parcel-fix">Parcel Scam</button>
-                        </div>
+                            <div class="examples-row">
+                                <span class="examples-title">Try sample messages:</span>
+                                <button type="button" class="sample-btn" data-message-example="URGENT: Your bank KYC has expired! Update within 24 hours or your account will be blocked: https://bit.ly/kyc-update">Fake KYC Scam</button>
+                                <button type="button" class="sample-btn" data-message-example="Aapka bijli bill pending hai, aaj raat bijli kat jayegi. Turant KYC aur payment update karo: bit.ly/bijli-pay">Hinglish Bijli/KYC</button>
+                                <button type="button" class="sample-btn" data-message-example="बधाई हो! आपने लॉटरी में 50,000 रुपये का इनाम जीता है। क्लेम करने के लिए तुरंत अपना ओटीपी और बैंक खाता नंबर भेजें।">Hindi Scam (देवनागरी)</button>
+                                <button type="button" class="sample-btn" data-message-example="Your parcel is held due to incomplete address. Pay customs fee urgently at bit.ly/parcel-fix">Parcel Scam</button>
+                                <button type="button" class="sample-btn" data-message-example="Hey, are we still meeting at 5 PM near the library?">Normal Message</button>
+                            </div>
 
-                        <div class="action-row">
-                            <button type="submit" id="analyze-message-btn" class="btn btn-accent">
-                                <span class="btn-spinner" aria-hidden="true"></span>
-                                <span class="btn-label">Analyze Message</span>
-                            </button>
-                            <button type="button" id="clear-message-btn" class="btn btn-secondary">Clear</button>
-                        </div>
-                    </form>
-                </section>
-            </div>
+                            <div class="form-actions">
+                                <button type="submit" id="analyze-message-btn" class="btn btn-green btn-submit">
+                                    <span class="btn-spinner" aria-hidden="true"></span>
+                                    <span class="btn-label">Analyze Message</span>
+                                </button>
+                                <button type="button" id="clear-message-btn" class="btn btn-outline">Clear</button>
+                            </div>
+                        </form>
+                    </article>
+                </div>
 
-            <!-- Right Column: Analysis Results & Scan History -->
-            <div class="results-column">
                 <!-- Results Panel -->
-                <section class="card results-card" aria-labelledby="results-heading" aria-live="polite">
-                    <div class="card-header">
-                        <div class="card-title-group">
-                            <span class="card-icon icon-teal" aria-hidden="true">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                                </svg>
-                            </span>
-                            <div>
-                                <h2 id="results-heading">Threat Analysis Report</h2>
-                                <p class="card-desc">Risk score, triggered rules, and beginner safety tips.</p>
-                            </div>
+                <section id="results-section" class="portal-card results-card" aria-labelledby="results-heading" aria-live="polite">
+                    <div class="results-header">
+                        <div>
+                            <span class="section-eyebrow">INSPECTION REPORT</span>
+                            <h3 id="results-heading">Analysis Results &amp; Recommendations</h3>
                         </div>
-                        <button type="button" id="reset-all-btn" class="btn btn-ghost" title="Reset inputs and current report">Reset All</button>
+                        <button type="button" id="reset-all-btn" class="btn btn-outline btn-sm">Reset All</button>
                     </div>
 
                     <!-- Friendly Error Banner -->
@@ -217,83 +338,330 @@
                     </div>
 
                     <!-- Loading State -->
-                    <div id="loading-state" class="state-box hidden">
-                        <div class="loader-ring" aria-hidden="true"></div>
-                        <p>Running static security checks...</p>
+                    <div id="loading-state" class="state-panel hidden">
+                        <div class="loading-spinner" aria-hidden="true"></div>
+                        <p>Analyzing input with static rule-based checks...</p>
                     </div>
 
-                    <!-- Empty Initial State -->
-                    <div id="empty-state" class="state-box">
-                        <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                        </svg>
-                        <h3>Ready to Scan</h3>
-                        <p>Enter a URL or paste a message on the left (or pick an example) to view its risk score and breakdown.</p>
+                    <!-- Initial Empty State -->
+                    <div id="empty-state" class="state-panel">
+                        <div class="empty-badge" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            </svg>
+                        </div>
+                        <h4>Ready for Inspection</h4>
+                        <p>Enter a URL or paste a message above (or pick a sample input) to view its risk score, triggered rules, and safety advice.</p>
                     </div>
 
                     <!-- Populated Result Content -->
                     <div id="result-content" class="result-content hidden">
-                        <div class="score-summary">
-                            <div class="score-block">
-                                <span class="score-caption">Risk Score</span>
-                                <div class="score-value-row">
-                                    <span id="risk-score-number" class="score-number">0</span>
-                                    <span class="score-max">/ 100</span>
+                        <div class="score-banner">
+                            <div class="score-left">
+                                <span class="score-meta-label">COMPUTED RISK SCORE</span>
+                                <div class="score-digits">
+                                    <span id="risk-score-number" class="score-big">0</span>
+                                    <span class="score-out-of">/ 100</span>
                                 </div>
                             </div>
 
-                            <div class="status-block">
+                            <div class="score-center">
+                                <div class="meter-labels">
+                                    <span>Safe (0–29)</span>
+                                    <span>Suspicious (30–59)</span>
+                                    <span>Dangerous (60–100)</span>
+                                </div>
+                                <div class="meter-track" aria-hidden="true">
+                                    <div id="risk-meter-fill" class="meter-fill fill-safe" style="width: 4%;"></div>
+                                </div>
+                            </div>
+
+                            <div class="score-right">
                                 <span id="analyzed-type-badge" class="type-pill">URL Scan</span>
-                                <span id="risk-level-badge" class="risk-badge risk-safe">Safe</span>
+                                <span id="risk-level-badge" class="risk-pill risk-safe">Safe</span>
                             </div>
                         </div>
 
-                        <div class="meter-track" aria-hidden="true">
-                            <div id="risk-meter-fill" class="meter-fill risk-safe-fill" style="width: 0%;"></div>
+                        <div id="safe-caveat-note" class="caveat-banner hidden">
+                            <strong>Rule-Based Notice:</strong> No suspicious rules matched this input, which places it in the Safe (0–29) tier. However, rule-based checks cannot detect every threat—always verify the domain and sender independently.
                         </div>
 
-                        <p id="safe-caveat-note" class="safe-caveat hidden">
-                            Note: "Safe" means no rule-based red flags matched. Always verify the sender and domain yourself—this is not a 100% safety guarantee.
-                        </p>
+                        <div class="result-columns">
+                            <div class="result-subcard">
+                                <h4>Detected Indicators &amp; Explanations</h4>
+                                <ul id="detected-reasons-list" class="detail-list"></ul>
+                            </div>
 
-                        <div class="result-section">
-                            <h3>Detected Reasons</h3>
-                            <ul id="detected-reasons-list" class="bullet-list"></ul>
-                        </div>
-
-                        <div class="result-section">
-                            <h3>Safety Tips</h3>
-                            <ul id="safety-tips-list" class="bullet-list tips-list"></ul>
+                            <div class="result-subcard">
+                                <h4>Safety Recommendations</h4>
+                                <ul id="safety-tips-list" class="detail-list tips-list"></ul>
+                            </div>
                         </div>
                     </div>
                 </section>
+            </div>
+        </section>
 
-                <!-- Scan History Panel -->
-                <section class="card history-card" aria-labelledby="history-heading">
-                    <div class="card-header">
-                        <div class="card-title-group">
-                            <span class="card-icon icon-blue" aria-hidden="true">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <circle cx="12" cy="12" r="10"></circle>
-                                    <polyline points="12 6 12 12 16 14"></polyline>
+        <!-- How PhishGuard Works (GSCC 3-Step Card Layout) -->
+        <section id="how-it-works" class="portal-section section-tinted">
+            <div class="portal-container">
+                <div class="section-header centered">
+                    <span class="section-eyebrow">TRANSPARENT WORKFLOW</span>
+                    <h2>How PhishGuard Works</h2>
+                    <p>Three straightforward steps to evaluate suspicious links and messages without risking your device.</p>
+                </div>
+
+                <div class="steps-grid">
+                    <article class="portal-card step-card">
+                        <div class="step-top">
+                            <span class="step-num">STEP 01</span>
+                            <span class="step-icon icon-green" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                                 </svg>
                             </span>
-                            <div>
-                                <h2 id="history-heading">Recent Scan History</h2>
-                                <p class="card-desc">Stored locally in your browser. Sensitive message text &amp; OTPs are never saved.</p>
-                            </div>
                         </div>
-                        <button type="button" id="clear-history-btn" class="btn btn-ghost">Clear History</button>
+                        <h3>Submit a Link or Message</h3>
+                        <p>Paste any suspicious website URL, SMS, WhatsApp forward, or email text into the scanner cards above.</p>
+                    </article>
+
+                    <div class="step-arrow" aria-hidden="true">&rarr;</div>
+
+                    <article class="portal-card step-card">
+                        <div class="step-top">
+                            <span class="step-num">STEP 02</span>
+                            <span class="step-icon icon-orange" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                                </svg>
+                            </span>
+                        </div>
+                        <h3>Static Rule-Based Inspection</h3>
+                        <p>Our Flask backend inspects structure, domains, shorteners, and scam phrases using Python standard libraries without ever visiting URLs.</p>
+                    </article>
+
+                    <div class="step-arrow" aria-hidden="true">&rarr;</div>
+
+                    <article class="portal-card step-card">
+                        <div class="step-top">
+                            <span class="step-num">STEP 03</span>
+                            <span class="step-icon icon-blue" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                    <path d="M9 12l2 2 4-4"></path>
+                                </svg>
+                            </span>
+                        </div>
+                        <h3>Review Score &amp; Safety Tips</h3>
+                        <p>Get a clear 0–100 risk score (Safe, Suspicious, or Dangerous), human-readable reasons, and actionable precautions.</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- Security Tips Section -->
+        <section id="security-tips" class="portal-section">
+            <div class="portal-container">
+                <div class="section-header centered">
+                    <span class="section-eyebrow">CITIZEN CYBER HYGIENE</span>
+                    <h2>Essential Security Tips</h2>
+                    <p>Practical habits that protect your accounts even against unfamiliar scams.</p>
+                </div>
+
+                <div class="tips-grid">
+                    <article class="portal-card tip-card">
+                        <div class="card-icon-box icon-green" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                            </svg>
+                        </div>
+                        <h3>Never Share OTPs or PINs</h3>
+                        <p>Banks, UPI apps, and government agencies never ask you to share one-time passwords, CVVs, or account PINs over SMS or calls.</p>
+                    </article>
+
+                    <article class="portal-card tip-card">
+                        <div class="card-icon-box icon-orange" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="12" y1="8" x2="12" y2="12"></line>
+                                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                            </svg>
+                        </div>
+                        <h3>Ignore Artificial Urgency</h3>
+                        <p>Scammers claim your KYC, electricity, or parcel will be blocked within hours to rush you into paying or clicking before checking.</p>
+                    </article>
+
+                    <article class="portal-card tip-card">
+                        <div class="card-icon-box icon-blue" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="11" cy="11" r="8"></circle>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            </svg>
+                        </div>
+                        <h3>Inspect Look-Alike Domains</h3>
+                        <p>Check the exact domain before `.com`, `.in`, or `.gov.in`. Watch for extra subdomains, raw IP addresses, or `xn--` Punycode links.</p>
+                    </article>
+
+                    <article class="portal-card tip-card">
+                        <div class="card-icon-box icon-green" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                            </svg>
+                        </div>
+                        <h3>Avoid Unknown Short Links</h3>
+                        <p>Shortened URLs (`bit.ly`, `tinyurl.com`) mask the real website destination. Open official apps or portals directly instead.</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- Recent Scan History Section -->
+        <section id="scan-history" class="portal-section section-tinted">
+            <div class="portal-container">
+                <div class="portal-card history-card">
+                    <div class="history-header">
+                        <div>
+                            <span class="section-eyebrow">LOCAL BROWSER STORAGE</span>
+                            <h2>Recent Scan History</h2>
+                            <p>Stored locally in your browser. Raw message contents, OTPs, passwords, and URL query strings are never saved.</p>
+                        </div>
+                        <button type="button" id="clear-history-btn" class="btn btn-outline">Clear History</button>
                     </div>
 
                     <div id="history-empty" class="history-empty">
-                        No scans recorded yet.
+                        No scans recorded yet. Run a URL or message scan above to view recent results here.
                     </div>
                     <ul id="history-list" class="history-list hidden"></ul>
-                </section>
+                </div>
             </div>
-        </main>
-    </div>
+        </section>
+
+        <!-- About PhishGuard Section (GSCC 2-Column + Green Banner) -->
+        <section id="about-phishguard" class="portal-section">
+            <div class="portal-container">
+                <div class="about-grid">
+                    <div class="portal-card about-visual-card">
+                        <div class="about-emblem" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                <path d="M9 12l2 2 4-4"></path>
+                            </svg>
+                        </div>
+                        <h3>Privacy-First Architecture</h3>
+                        <ul class="about-checklist">
+                            <li>Deterministic Python standard-library rules (`urllib.parse`, `ipaddress`, `re`)</li>
+                            <li>Never visits, downloads, or executes submitted URLs</li>
+                            <li>Zero external network APIs or third-party tracking</li>
+                            <li>Never stores raw messages, OTPs, or passwords in history</li>
+                        </ul>
+                    </div>
+
+                    <div class="about-text">
+                        <span class="section-eyebrow">ABOUT THE PORTAL</span>
+                        <h2>About PhishGuard (SW-16)</h2>
+                        <p>
+                            <strong>PhishGuard</strong> is a beginner-friendly cybersecurity web application built for the <strong>SW-16: Phishing Link &amp; Scam Message Checker</strong> hackathon project. It helps users inspect suspicious links and text messages before clicking or responding.
+                        </p>
+                        <p>
+                            All checks are performed locally on the Flask server using transparent rule-based heuristics—never using fake AI claims or external threat feeds. While it catches many common phishing and scam patterns, automated rules cannot guarantee complete safety, so always verify sensitive requests through official channels.
+                        </p>
+                        <div class="about-actions">
+                            <a href="#url-scanner" class="btn btn-green">Open URL Scanner</a>
+                            <a href="#message-scanner" class="btn btn-outline">Open Message Scanner</a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- GSCC-Style Deep Green Summary Banner -->
+                <div class="green-callout-banner">
+                    <div class="callout-copy">
+                        <span class="callout-eyebrow">DETERMINISTIC RISK BANDS</span>
+                        <h3>Clear 0–100 Risk Scoring</h3>
+                        <p>Every scan explains exactly which phishing or scam rule matched and offers practical steps to stay safe.</p>
+                    </div>
+                    <div class="callout-stats">
+                        <div class="callout-stat">
+                            <strong>0–29</strong>
+                            <span>Safe (no matched rule)</span>
+                        </div>
+                        <div class="callout-stat">
+                            <strong>30–59</strong>
+                            <span>Suspicious indicators</span>
+                        </div>
+                        <div class="callout-stat">
+                            <strong>60–100</strong>
+                            <span>Dangerous threat signals</span>
+                        </div>
+                    </div>
+                    <a href="#url-scanner" class="btn btn-orange">Start Scanning</a>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Professional White Footer -->
+    <footer class="site-footer">
+        <div class="portal-container footer-grid">
+            <div class="footer-brand">
+                <div class="brand-lockup">
+                    <div class="brand-emblem" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            <path d="M9 12l2 2 4-4"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="brand-title">PhishGuard</div>
+                        <div class="brand-subtitle">Rule-Based Phishing &amp; Scam Protection</div>
+                    </div>
+                </div>
+                <p class="footer-desc">
+                    SW-16 Hackathon Portal for rule-based phishing link and scam message verification. Built with Python Flask, HTML, CSS, and vanilla JavaScript.
+                </p>
+            </div>
+
+            <div class="footer-col">
+                <h4>QUICK LINKS</h4>
+                <a href="#home">Home</a>
+                <a href="#url-scanner">URL Scanner</a>
+                <a href="#message-scanner">Message Scanner</a>
+                <a href="#scan-history">Scan History</a>
+                <a href="#about-phishguard">About PhishGuard</a>
+            </div>
+
+            <div class="footer-col">
+                <h4>DETECTION RULES</h4>
+                <span>HTTP &amp; IP Address Links</span>
+                <span>URL Shorteners &amp; Punycode</span>
+                <span>Fake KYC &amp; Parcel Scams</span>
+                <span>Lottery, Job &amp; OTP Traps</span>
+            </div>
+
+            <div class="footer-col">
+                <h4>SAFETY POLICY</h4>
+                <span>Rule-Based Static Analysis</span>
+                <span>Links Never Opened or Fetched</span>
+                <span>No Raw Secrets Saved Locally</span>
+                <span>Safe Score Is Not a Guarantee</span>
+            </div>
+        </div>
+
+        <div class="portal-container footer-bottom">
+            <span>SW-16: Phishing Link &amp; Scam Message Checker &bull; Local Flask Security Portal</span>
+            <span>Static Heuristic Engine v1.0</span>
+        </div>
+    </footer>
+
+    <!-- Floating Back-to-Top Green Button (GSCC Style) -->
+    <a href="#home" class="back-to-top" aria-label="Back to top" title="Back to top">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <line x1="12" y1="19" x2="12" y2="5"></line>
+            <polyline points="5 12 12 5 19 12"></polyline>
+        </svg>
+    </a>
 
     <script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>

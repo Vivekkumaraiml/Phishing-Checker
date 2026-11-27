@@ -125,6 +125,71 @@ class TestAnalyzeMessage(unittest.TestCase):
         legit_res = analyze_message(legit_msg)
         self.assertEqual(legit_res["risk_level"], "Safe")
 
+    def test_hinglish_kyc_and_bank_account_scam(self):
+        msg = "Aapka bank khata band ho jayega! Turant apna KYC update karo aur OTP batao."
+        result = analyze_message(msg)
+        self.assertEqual(set(result.keys()), EXPECTED_KEYS)
+        self.assertEqual(result["risk_level"], "Dangerous")
+        self.assertGreaterEqual(result["risk_score"], 60)
+        reasons_joined = " ".join(result["detected_reasons"]).lower()
+        self.assertIn("kyc", reasons_joined)
+        self.assertIn("otp", reasons_joined)
+
+    def test_hinglish_electricity_disconnection_scam(self):
+        msg = "Aaj raat 9 baje aapki bijli kat jayegi. Turant bill update aur payment karo bit.ly/bijli-fix"
+        result = analyze_message(msg)
+        self.assertEqual(result["risk_level"], "Dangerous")
+        self.assertGreaterEqual(result["risk_score"], 60)
+        reasons_joined = " ".join(result["detected_reasons"]).lower()
+        self.assertIn("electricity", reasons_joined)
+        self.assertIn("shortened link", reasons_joined)
+
+    def test_hindi_devanagari_lottery_and_otp_scam(self):
+        msg = "बधाई हो! आपने लॉटरी में 50,000 रुपये का इनाम जीता है। क्लेम करने के लिए तुरंत अपना ओटीपी भेजें।"
+        result = analyze_message(msg)
+        self.assertEqual(result["risk_level"], "Dangerous")
+        self.assertGreaterEqual(result["risk_score"], 60)
+        reasons_joined = " ".join(result["detected_reasons"]).lower()
+        self.assertIn("lottery", reasons_joined)
+        self.assertIn("otp", reasons_joined)
+
+    def test_hindi_devanagari_kyc_and_electricity_scam(self):
+        kyc_msg = "आपका बैंक खाता बंद हो जाएगा, तुरंत केवाईसी अपडेट करें।"
+        kyc_res = analyze_message(kyc_msg)
+        self.assertEqual(kyc_res["risk_level"], "Dangerous")
+        self.assertGreaterEqual(kyc_res["risk_score"], 60)
+
+        elec_msg = "आपका बिजली बिल बकाया है, आज रात बिजली कट जाएगी। अभी भुगतान करें।"
+        elec_res = analyze_message(elec_msg)
+        self.assertEqual(elec_res["risk_level"], "Dangerous")
+        self.assertGreaterEqual(elec_res["risk_score"], 60)
+
+    def test_hinglish_fake_job_and_parcel_scam(self):
+        job_msg = "Ghar baithe roz 3000 rupaye kamaye! Part time job ke liye registration fee jama karein."
+        job_res = analyze_message(job_msg)
+        self.assertGreaterEqual(job_res["risk_score"], 30)
+        self.assertTrue(any("job" in r.lower() for r in job_res["detected_reasons"]))
+
+        parcel_msg = "Aapka parcel customs par ruka hai, delivery ke liye turant fee pay karo."
+        parcel_res = analyze_message(parcel_msg)
+        self.assertEqual(parcel_res["risk_level"], "Dangerous")
+        self.assertGreaterEqual(parcel_res["risk_score"], 60)
+
+    def test_legitimate_hindi_and_hinglish_messages(self):
+        benign_messages = [
+            "Aaj shaam 5 baje library ke paas milte hain.",
+            "आज शाम 5 बजे कॉलेज में मिलते हैं।",
+            "Apna OTP aur PIN kisi ko mat bataye.",
+            "Apna OTP kisi ke sath share na karein.",
+            "अपना ओटीपी किसी के साथ साझा न करें।",
+            "Bijli ka bill har mahine samay par bharna chahiye.",
+        ]
+        for msg in benign_messages:
+            res = analyze_message(msg)
+            self.assertEqual(set(res.keys()), EXPECTED_KEYS)
+            self.assertEqual(res["risk_level"], "Safe", msg=f"False positive on: {msg}")
+            self.assertLess(res["risk_score"], 30, msg=f"Score too high on: {msg}")
+
 
 if __name__ == "__main__":
     unittest.main()

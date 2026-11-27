@@ -1,7 +1,7 @@
 /**
  * PhishGuard Frontend Logic (Vanilla JavaScript)
  * Integrates with POST /api/check-url and POST /api/check-message
- * without visiting submitted URLs or storing sensitive message content.
+ * without visiting submitted URLs or saving sensitive message content.
  */
 
 const HISTORY_STORAGE_KEY = "phishguard_scan_history_v1";
@@ -21,7 +21,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const resetAllBtn = document.getElementById("reset-all-btn");
 
-    // Result panel elements
+    // Results section elements
+    const resultsSection = document.getElementById("results-section");
     const errorAlert = document.getElementById("error-alert");
     const errorMessageText = document.getElementById("error-message-text");
     const loadingState = document.getElementById("loading-state");
@@ -36,12 +37,35 @@ document.addEventListener("DOMContentLoaded", () => {
     const detectedReasonsList = document.getElementById("detected-reasons-list");
     const safetyTipsList = document.getElementById("safety-tips-list");
 
-    // History elements
+    // Scan history elements
     const historyList = document.getElementById("history-list");
     const historyEmpty = document.getElementById("history-empty");
     const clearHistoryBtn = document.getElementById("clear-history-btn");
 
-    // Example buttons
+    // Header navigation & mobile menu toggle
+    const mobileMenuBtn = document.getElementById("mobile-menu-btn");
+    const primaryNav = document.getElementById("primary-nav");
+    const navLinks = document.querySelectorAll("[data-nav-link]");
+
+    if (mobileMenuBtn && primaryNav) {
+        mobileMenuBtn.addEventListener("click", () => {
+            const isOpen = primaryNav.classList.toggle("is-open");
+            mobileMenuBtn.setAttribute("aria-expanded", String(isOpen));
+        });
+    }
+
+    navLinks.forEach((link) => {
+        link.addEventListener("click", () => {
+            navLinks.forEach((item) => item.classList.remove("is-active"));
+            link.classList.add("is-active");
+            if (primaryNav && primaryNav.classList.contains("is-open")) {
+                primaryNav.classList.remove("is-open");
+                mobileMenuBtn?.setAttribute("aria-expanded", "false");
+            }
+        });
+    });
+
+    // Example input chips
     document.querySelectorAll("[data-url-example]").forEach((btn) => {
         btn.addEventListener("click", () => {
             urlInput.value = btn.getAttribute("data-url-example") || "";
@@ -58,7 +82,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     });
 
-    // Clear / Reset handlers
+    // Clear & Reset handlers
     clearUrlBtn.addEventListener("click", () => {
         urlInput.value = "";
         hideError();
@@ -80,12 +104,11 @@ document.addEventListener("DOMContentLoaded", () => {
         emptyState.classList.remove("hidden");
     });
 
-    // History handlers
     clearHistoryBtn.addEventListener("click", () => {
         try {
             localStorage.removeItem(HISTORY_STORAGE_KEY);
         } catch (err) {
-            // Ignore storage errors if browser restricts localStorage
+            // Ignore storage restriction errors
         }
         renderHistory();
     });
@@ -96,8 +119,9 @@ document.addEventListener("DOMContentLoaded", () => {
         const urlValue = urlInput.value.trim();
 
         if (!urlValue) {
-            showError("Please enter a URL before clicking Analyze URL.");
+            showError("Please enter a URL before clicking Scan URL.");
             urlInput.focus();
+            resultsSection?.scrollIntoView({ behavior: "smooth", block: "nearest" });
             return;
         }
 
@@ -116,6 +140,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!messageValue) {
             showError("Please paste or type a message before clicking Analyze Message.");
             messageInput.focus();
+            resultsSection?.scrollIntoView({ behavior: "smooth", block: "nearest" });
             return;
         }
 
@@ -128,7 +153,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     /**
-     * Send a scan request to the Flask backend API and display the result.
+     * Send a scan request to the Flask backend API and display results safely.
      */
     async function runScan({ endpoint, payload, button, originalInput }) {
         hideError();
@@ -151,19 +176,18 @@ document.addEventListener("DOMContentLoaded", () => {
                         ? data.error
                         : `Server returned an unexpected error (${response.status}).`;
                 showError(apiError);
-                setLoading(false, button);
                 return;
             }
 
             if (!data || typeof data.risk_score !== "number") {
                 showError("Received an invalid response format from the server.");
-                setLoading(false, button);
                 return;
             }
 
             renderResult(data);
             saveHistoryEntry(data, originalInput);
             renderHistory();
+            resultsSection?.scrollIntoView({ behavior: "smooth", block: "nearest" });
         } catch (error) {
             showError("Could not reach the Flask server. Make sure the backend is running.");
         } finally {
@@ -197,7 +221,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     /**
-     * Render the analysis report safely using textContent (preventing XSS).
+     * Render analysis output using textContent to prevent XSS.
      */
     function renderResult(result) {
         const score = Math.max(0, Math.min(100, Math.round(result.risk_score)));
@@ -208,34 +232,30 @@ document.addEventListener("DOMContentLoaded", () => {
         analyzedTypeBadge.textContent = analyzedType;
         riskLevelBadge.textContent = riskLevel;
 
-        // Apply risk level color classes
-        riskLevelBadge.className = "risk-badge";
+        riskLevelBadge.className = "risk-pill";
         riskMeterFill.className = "meter-fill";
 
         if (riskLevel === "Dangerous") {
             riskLevelBadge.classList.add("risk-dangerous");
-            riskMeterFill.classList.add("risk-dangerous-fill");
+            riskMeterFill.classList.add("fill-dangerous");
             safeCaveatNote.classList.add("hidden");
         } else if (riskLevel === "Suspicious") {
             riskLevelBadge.classList.add("risk-suspicious");
-            riskMeterFill.classList.add("risk-suspicious-fill");
+            riskMeterFill.classList.add("fill-suspicious");
             safeCaveatNote.classList.add("hidden");
         } else {
             riskLevelBadge.classList.add("risk-safe");
-            riskMeterFill.classList.add("risk-safe-fill");
+            riskMeterFill.classList.add("fill-safe");
             safeCaveatNote.classList.remove("hidden");
         }
 
-        // Keep at least a tiny bar visible if score is 0
         riskMeterFill.style.width = `${Math.max(score, 4)}%`;
 
-        // Populate detected reasons
         detectedReasonsList.innerHTML = "";
         const reasons = Array.isArray(result.detected_reasons) ? result.detected_reasons : [];
         if (reasons.length === 0) {
             const li = document.createElement("li");
-            li.textContent =
-                "No obvious rule-based phishing or scam indicators were detected.";
+            li.textContent = "No obvious rule-based phishing or scam indicators were detected.";
             detectedReasonsList.appendChild(li);
         } else {
             reasons.forEach((reason) => {
@@ -245,7 +265,6 @@ document.addEventListener("DOMContentLoaded", () => {
             });
         }
 
-        // Populate safety tips
         safetyTipsList.innerHTML = "";
         const tips = Array.isArray(result.safety_tips) ? result.safety_tips : [];
         tips.forEach((tip) => {
@@ -259,16 +278,14 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     /**
-     * Build a privacy-safe label for scan history so passwords, OTPs,
-     * query tokens, and personal message text are NEVER saved in localStorage.
+     * Build a privacy-safe label so passwords, OTPs, query tokens,
+     * and raw message text are NEVER stored in localStorage.
      */
     function buildPrivacySafeLabel(result, originalInput) {
         if (result.analyzed_type === "message") {
-            const charCount = originalInput.length;
-            return `Message scan (${charCount} chars, content omitted for privacy)`;
+            return `Message scan (${originalInput.length} chars, content omitted)`;
         }
 
-        // For URLs, strip any user:pass@ credentials and ?query/#hash parameters
         try {
             const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(originalInput);
             const parsed = new URL(hasScheme ? originalInput : `http://${originalInput}`);
@@ -293,7 +310,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function saveHistoryEntry(result, originalInput) {
         const entry = {
             label: buildPrivacySafeLabel(result, originalInput),
-            analyzedType: result.analyzed_type === "message" ? "Message" : "URL",
+            analyzedType: result.analyzed_type === "message" ? "MSG" : "URL",
             riskScore: Math.round(result.risk_score),
             riskLevel: result.risk_level || "Safe",
             timestamp: new Date().toLocaleTimeString([], {
@@ -309,7 +326,7 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
             localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(trimmed));
         } catch (err) {
-            // Ignore quota/privacy-mode storage errors
+            // Ignore storage restriction errors
         }
     }
 
@@ -333,15 +350,25 @@ document.addEventListener("DOMContentLoaded", () => {
             const meta = document.createElement("div");
             meta.className = "history-meta";
 
-            const labelEl = document.createElement("div");
+            const titleRow = document.createElement("div");
+            titleRow.className = "history-title-row";
+
+            const typeEl = document.createElement("span");
+            typeEl.className = `history-type${item.analyzedType === "MSG" ? " is-msg" : ""}`;
+            typeEl.textContent = item.analyzedType;
+
+            const labelEl = document.createElement("span");
             labelEl.className = "history-label";
             labelEl.textContent = item.label;
 
+            titleRow.appendChild(typeEl);
+            titleRow.appendChild(labelEl);
+
             const timeEl = document.createElement("div");
             timeEl.className = "history-time";
-            timeEl.textContent = `${item.analyzedType} • ${item.timestamp}`;
+            timeEl.textContent = `Scanned at ${item.timestamp}`;
 
-            meta.appendChild(labelEl);
+            meta.appendChild(titleRow);
             meta.appendChild(timeEl);
 
             const scoreBox = document.createElement("div");
@@ -351,19 +378,19 @@ document.addEventListener("DOMContentLoaded", () => {
             pointsEl.className = "history-points";
             pointsEl.textContent = `${item.riskScore}/100`;
 
-            const badgeEl = document.createElement("span");
-            badgeEl.className = "risk-badge";
+            const pillEl = document.createElement("span");
+            pillEl.className = "risk-pill";
             if (item.riskLevel === "Dangerous") {
-                badgeEl.classList.add("risk-dangerous");
+                pillEl.classList.add("risk-dangerous");
             } else if (item.riskLevel === "Suspicious") {
-                badgeEl.classList.add("risk-suspicious");
+                pillEl.classList.add("risk-suspicious");
             } else {
-                badgeEl.classList.add("risk-safe");
+                pillEl.classList.add("risk-safe");
             }
-            badgeEl.textContent = item.riskLevel;
+            pillEl.textContent = item.riskLevel;
 
             scoreBox.appendChild(pointsEl);
-            scoreBox.appendChild(badgeEl);
+            scoreBox.appendChild(pillEl);
 
             li.appendChild(meta);
             li.appendChild(scoreBox);
@@ -371,6 +398,5 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    // Initialize scan history on page load
     renderHistory();
 });
