@@ -6,6 +6,7 @@ import os
 from flask import Flask, jsonify, render_template, request, send_file
 
 from backend.detector import analyze_message, analyze_url
+from backend.keypad_channels import keypad_bp
 from backend.pdf_report import PDFReportError, generate_threat_report_pdf
 from backend.qr_scanner import MAX_QR_FILE_BYTES, QRScanError, scan_qr_image
 
@@ -15,6 +16,7 @@ app = Flask(__name__)
 app.config["DEBUG"] = False
 # Guard request body size just above the 5 MB QR upload limit so >5 MB returns a clean 400/413 JSON error.
 app.config["MAX_CONTENT_LENGTH"] = 6 * 1024 * 1024
+app.register_blueprint(keypad_bp)
 
 
 @app.errorhandler(413)
